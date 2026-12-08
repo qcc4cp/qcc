@@ -18,14 +18,29 @@ set -u
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SRC_DIR}/.." && pwd)"
 
-# Prefer the workspace venv interpreter; fall back to python3 on PATH. Export
+# Choose the interpreter: $PYTHON if set, else the active virtualenv, else a
+# .venv in the repo or in its parent directory, else python3 on PATH. Export
 # PYTHON so make_libxgates.sh uses the same interpreter.
-PY="${REPO_ROOT}/../.venv/bin/python"
-if [[ ! -x "${PY}" ]]; then
+PY="${PYTHON:-}"
+if [[ -z "${PY}" && -n "${VIRTUAL_ENV:-}" && -x "${VIRTUAL_ENV}/bin/python" ]]; then
+    PY="${VIRTUAL_ENV}/bin/python"
+fi
+for venv in "${REPO_ROOT}/.venv" "${REPO_ROOT}/../.venv"; do
+    if [[ -z "${PY}" && -x "${venv}/bin/python" ]]; then
+        PY="${venv}/bin/python"
+    fi
+done
+if [[ -z "${PY}" ]]; then
     PY="$(command -v python3)"
 fi
 export PYTHON="${PY}"
 echo "Python : ${PY}"
+
+if ! "${PY}" -c 'import absl, numpy, scipy' 2>/dev/null; then
+    echo "error: ${PY} lacks absl-py, numpy or scipy. Set up a virtualenv:" >&2
+    echo "    python3 -m venv .venv && .venv/bin/pip install absl-py numpy scipy" >&2
+    exit 1
+fi
 
 # Make "import libxgates" work; harmless if the .so is absent.
 export PYTHONPATH="${SRC_DIR}/lib${PYTHONPATH:+:${PYTHONPATH}}"
