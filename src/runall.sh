@@ -45,6 +45,11 @@ fi
 # Make "import libxgates" work; harmless if the .so is absent.
 export PYTHONPATH="${SRC_DIR}/lib${PYTHONPATH:+:${PYTHONPATH}}"
 
+# Threads used by libxgates per gate application (see src/lib/xgates.cc).
+# Defaults to 4; override with e.g. XGATES_PARALLEL=8 ./src/runall.sh.
+export XGATES_PARALLEL="${XGATES_PARALLEL:-4}"
+echo "Threads: ${XGATES_PARALLEL} (XGATES_PARALLEL)"
+
 # Build the accelerated library on first run (best effort). Algorithms still
 # run via the Python fallback if the build fails.
 if [[ ! -f "${SRC_DIR}/lib/libxgates.so" ]]; then
