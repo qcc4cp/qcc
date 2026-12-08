@@ -1,0 +1,2831 @@
+\documentclass{EngC}
+\usepackage{soul}
+% Finding Hamiltonian cycles with Grover's algorithm, explained with the
+% code in src/hamiltonian_cycle.py. The document class EngC.cls is the
+% book's class, copied from ~/qcc-v2. The macros below are borrowed from
+% the book's main.tex and macros.tex.
+%
+% Build (minted calls latexminted, which TeX Live allows in its default
+% restricted shell-escape mode):
+%   latexmk -pdf -shell-escape hamiltonian_cycle.tex
+%
+%   latexmk -pdf feynman.tex
+%
+\usepackage{amsthm}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{comment}
+\usepackage{datetime}
+\usepackage{caption}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{nicefrac}
+\usepackage{etoolbox}
+\usepackage{nicematrix}
+\usepackage[numbers,comma]{natbib}
+\setcitestyle{authoryear,open={(},close={)},citesep={,}}
+
+%-----------------------------------------------------------------
+% == Minted - Syntax coloring (as in the book's main.tex) =========
+%-----------------------------------------------------------------
+\usepackage{minted}
+\usemintedstyle{bw}
+
+%-----------------------------------------------------------------
+% == The following is borrowed from the book's macros.tex =========
+%-----------------------------------------------------------------
+\usepackage{tikz}
+\usetikzlibrary{quantikz}
+\usetikzlibrary{shadows.blur}
+\usetikzlibrary{arrows.meta}
+\usetikzlibrary{calc}
+
+\tikzset{
+  thin lines
+}
+\tikzset{
+  slice/.append style={darkgray!90}
+}
+\tikzset{
+  operator/.append style={
+      blur shadow={shadow blur steps=5,shadow xshift=1pt,shadow yshift=-1pt}}
+      }
+\tikzset{
+  circlewc/.append style={
+      blur shadow={fill=white,shadow blur steps=5,shadow xshift=1pt,shadow yshift=-1pt}}
+}
+% This makes the black round dots in cicuit diagrams a little bigger.
+\def\phscale{1.25}
+\tikzset{
+  ophase/.append style={minimum size=4pt},
+}
+
+% Code formatting, based on minted. The book's pycode also sets
+% escapeinside=~~. The Python code in this document uses ~ and | as
+% operators, so the escapes are left out here.
+\def\shiftcodeleft{-10pt}
+\BeforeBeginEnvironment{minted}{\vspace{-5pt}}
+\AfterEndEnvironment{minted}{\vspace{-5pt}}
+\def\framesep{1.6mm}
+\newminted{py}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\footnotesize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+\newminted{text}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\footnotesize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+\setminted[py]{fontfamily=courier}
+\setminted[text]{fontfamily=courier}
+% A smaller variant for program output with long lines.
+\newminted[textcodesmall]{text}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\scriptsize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+
+% bmatrix shortcuts. This sequence enables adding [r] to pmatrix.
+\makeatletter
+\renewcommand*\env@matrix[1][c]{\hskip -\arraycolsep
+  \let\@ifnextchar\new@ifnextchar
+  \array{*\c@MaxMatrixCols #1}}
+\makeatother
+\def\bmat{\begin{pmatrix}}
+\def\bmatr{\begin{pmatrix}[r]}
+\def\emat{\end{pmatrix}}
+
+\DeclareMathOperator{\re}{Re}
+\DeclareMathOperator{\im}{Im}
+\DeclareMathOperator{\diag}{diag}
+\allowdisplaybreaks
+% The book's text block is narrow; let TeX stretch spaces a little more
+% before it lets inline code stick out into the margin.
+\setlength{\emergencystretch}{2em}
+
+\newcommand{\PY}[1]{\mintinline{text}{#1}}
+\newcommand{\PYL}[1]{%
+  \href{http://www.github.com/qcc4cp/qcc/blob/main/src/#1}{\PY{#1}}%
+}
+\newcommand\CC{C\nolinebreak[4]\hspace{-.05em}\raisebox{.2ex}{\small{++}}}
+\newcommand\CNOT{\textit{CN\hspace{-0.5pt}O\hspace{-0.4pt}T}}
+\newcommand\CCX{{\it C\kern-0.5pt C\kern-0.5ptX}}
+\newcommand{\zero}{\ket{0}}
+\newcommand{\one}{\ket{1}}
+\newcommand{\BigO}[1]{\mathcal{O}\bigl(#1\bigr)}
+\newcommand{\iu}{{i\mkern1mu}}
+\newcommand{\rfrac}[2]{\nicefrac{#1}{#2}}
+\def\rhalf{\rfrac{1}{2}}
+\newcommand\kouters[1]{\ensuremath{|#1\rangle\kern-0.6pt\langle #1|}}
+\newcommand\kouter[2]{\ensuremath{|#1\rangle\kern-0.6pt\langle #2|}}
+\def\etal{et\penalty50\ al.}
+\def\figurename{Figure}
+\def\tablename{Table}
+\def\sectionname{Section}
+\def\eqname{Equation}
+\newcommand{\figref}[1]{\figurename~\ref{#1}}
+\newcommand{\tabref}[1]{\tablename~\ref{#1}}
+\newcommand{\secref}[1]{\sectionname~\ref{#1}}
+\newcommand{\equref}[1]{\eqname~(\ref{#1})}
+\newcommand\dfootnote[1]{.\footnote{#1}}
+\newcommand\cfootnote[1]{,\footnote{#1}}
+\urlstyle{rm}
+
+%% The main environment for circuit diagrams.
+\newenvironment{qcc}
+  { \center%
+    \quantikz[style={phase/.append style={scale=\phscale}}]%
+  }{%
+    \endquantikz%
+    \endcenter%
+  }%
+
+\newcommand{\findcode}[1]{%
+\vspace{0.3cm}
+\begin{minipage}{1.5cm}
+  \hspace{-25pt}
+  \begin{tikzpicture}
+    \node[draw, rounded corners, fill=gray!15, minimum height=1cm, minimum width=1cm,blur shadow={shadow blur steps=5}] {\sffamily\Large PY};
+  \end{tikzpicture}
+  \end{minipage}\hspace{-25pt}
+\begin{minipage}{0.90\textwidth}
+  {\bf Find the code}\hfill\break
+  In file \href{http://www.github.com/qcc4cp/qcc/blob/main/#1}{\PY{#1}}
+\end{minipage}\hfill
+\vspace{0.12cm}%
+}
+
+\hyphenation{Ha-da-mard}
+\hyphenation{con-trolled}
+
+%-----------------------------------------------------------------
+% == Macros for this document =====================================
+%-----------------------------------------------------------------
+% Matrix element <a|G|b>.
+\newcommand{\mel}[3]{\langle #1 | #2 | #3 \rangle}
+\providecommand{\doi}[1]{doi:\href{https://doi.org/#1}{\nolinkurl{#1}}}
+
+% pgfplots for the figure of success probabilities.
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\providecommand{\bra}[1]{\langle #1|}
+\providecommand{\ip}[2]{\langle #1 | #2 \rangle}
+
+\begin{document}
+
+% Title page as in the book's FM.tex.
+\begin{titlepage}
+\title{Finding Hamiltonian Cycles with Grover's Algorithm}
+\subtitle{Version: \today, \currenttime}
+\author{}
+\maketitle
+\end{titlepage}
+
+\tableofcontents
+
+\chapter{Finding Hamiltonian Cycles with Grover's Algorithm}
+\label{chap:hamiltonian}
+
+A Hamiltonian cycle is a round trip through a graph that visits every
+vertex exactly once. This chapter shows how a program of qcc, the file
+\PY{src/hamiltonian_cycle.py}, searches for such a cycle with Grover's
+algorithm. The program uses one qubit per edge of the graph, so that every
+state of the edge qubits is a choice of edges. A circuit checks whether the
+chosen edges form a cycle, and Grover's algorithm raises the probability of
+the choices that pass the check. We build the algorithm from scratch, work
+through the triangle graph with every number written out, derive the
+formulas the program relies on, and then run all 16 graphs of the program.
+We also state what the program does not do: it is limited to graphs with
+fewer than six vertices, and Grover's algorithm does not make the problem
+easy.
+
+%=================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Grover's algorithm searches an unstructured list of $N$ items for the $M$
+items that pass a test. A classical program has to run the test on about
+$N/M$ items on average. Grover's algorithm needs about $\sqrt{N/M}$ runs of
+a quantum version of the test, which is a quadratic improvement
+\citep{grover1996}. To use it, one has to do two things. First, the
+candidate answers must be written as bit strings, so that a register of
+qubits can hold all of them in a superposition. Second, the test must be
+written as a reversible circuit. Most of this chapter is about these two
+steps for one concrete problem, the search for a Hamiltonian cycle.
+
+The program \PY{src/hamiltonian_cycle.py} takes a different route than
+many textbook examples, which encode a tour as a sequence of vertices. It
+uses \emph{one qubit per edge}. A state of the edge qubits then is a subset
+of the edges, and the test asks whether this subset is a Hamiltonian cycle.
+For a graph with $m$ edges, the search space has $N = 2^m$ elements.
+
+The chapter is self-contained. It assumes that you know what a qubit is,
+what a superposition is, and that gates are unitary matrices. Everything
+else, from the gates that the program uses to the geometry of Grover's
+algorithm, is introduced when it is needed. Every number, matrix, and
+transcript in this chapter was produced by running the code. Lines that
+start with \PY{>>>} are input to the Python interpreter, and the lines
+below them are its output.
+
+The sections are:
+\begin{itemize}
+\item \secref{sec:problem} defines the problem and states what Grover's
+  algorithm can and cannot do for it.
+\item \secref{sec:quantum} introduces the gates that the circuit uses.
+\item \secref{sec:grover} derives Grover's algorithm, the rotation picture,
+  the success probability, and the number of iterations. It also derives
+  the diffuser that qcc builds.
+\item \secref{sec:encoding} defines the encoding and the qubit registers.
+\item \secref{sec:classical} defines the Hamiltonian cycle test classically
+  and proves why the quantum test may skip the connectivity check for
+  graphs with fewer than six vertices.
+\item \secref{sec:degree} builds the degree check circuit.
+\item \secref{sec:oracle} assembles the oracle and one Grover iteration, and
+  shows the state after every step for the triangle graph.
+\item \secref{sec:answer} explains how the program reads and checks the
+  answer, including graphs without a cycle.
+\item \secref{sec:results} runs all 16 graphs and reports qubits, gates,
+  iterations, and probabilities.
+\item \secref{sec:code} goes through the code of \PY{build_circuit}.
+\item \secref{sec:limits} discusses limits and scaling, and sketches the
+  connectivity check that larger graphs would need.
+\end{itemize}
+Run the examples from the root of the qcc repository, with the compiled
+library \PY{libxgates} on the path:
+\begin{textcode}
+cd qcc
+export PYTHONPATH=$PWD:$PWD/src/lib
+python3 -m src.hamiltonian_cycle
+\end{textcode}
+Without \PY{libxgates}, qcc falls back to a slow Python implementation and
+prints a warning. The listings of this chapter were run with the compiled
+library and no warning appeared.
+
+%=================================================================
+\section{The Problem}
+\label{sec:problem}
+
+\subsection{Graphs and Hamiltonian cycles}
+
+A \emph{graph} consists of \emph{vertices} and \emph{edges}. An edge
+connects two different vertices. In this chapter, we number the vertices
+$0, 1, 2, \ldots$ and write an edge as the pair of its two vertices, for
+example $(0,1)$. The graphs are \emph{simple}: two vertices are connected
+by at most one edge, so $(0,1)$ and $(1,0)$ are the same edge, and no edge
+connects a vertex to itself. The \emph{degree} of a vertex is the number of
+edges that touch it.
+
+A \emph{Hamiltonian cycle} is a closed walk along edges that visits every
+vertex exactly once and returns to its start. For a graph with $n$ vertices,
+it uses exactly $n$ edges. We need $n \ge 3$, because a cycle through two
+vertices would have to use the same edge twice. The graph in
+\figref{fig:graphs} (left) is a square with one diagonal. It has the
+Hamiltonian cycle $0 \to 1 \to 2 \to 3 \to 0$. The graph on the right is a
+triangle with a pendant vertex. Vertex~3 has degree~1, so a walk that enters
+vertex~3 can only leave it along the same edge. This graph has no
+Hamiltonian cycle.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=1.15,
+  v/.style={circle,draw,inner sep=1.5pt,minimum size=14pt,font=\small},
+  c/.style={very thick}]
+  \node[v] (a0) at (0,2) {0};
+  \node[v] (a1) at (2,2) {1};
+  \node[v] (a2) at (2,0) {2};
+  \node[v] (a3) at (0,0) {3};
+  \draw[c] (a0) -- (a1) -- (a2) -- (a3) -- (a0);
+  \draw (a0) -- (a2);
+  \node at (1,-0.8) {\small \PY{rect+diag}};
+  \begin{scope}[xshift=5.5cm]
+  \node[v] (b0) at (0,2) {0};
+  \node[v] (b1) at (2,2) {1};
+  \node[v] (b2) at (1,0.7) {2};
+  \node[v] (b3) at (1,-0.5) {3};
+  \draw (b0) -- (b1) -- (b2) -- (b0);
+  \draw (b2) -- (b3);
+  \node at (1,-1.3) {\small \PY{triangle with stray 2}};
+  \end{scope}
+\end{tikzpicture}
+\caption{Two of the graphs of the program. Left: the thick edges form the
+Hamiltonian cycle $0 \to 1 \to 2 \to 3 \to 0$. The diagonal $(0,2)$ is not
+used. Right: vertex~3 has degree~1, so there is no Hamiltonian cycle.}
+\label{fig:graphs}
+\end{figure}
+
+The \emph{decision problem} asks whether a given graph has a Hamiltonian
+cycle. The \emph{search problem}, which the program solves, asks for such a
+cycle. Given a candidate set of $n$ edges, one can check in time polynomial
+in $n$ whether it is a Hamiltonian cycle. Problems with this property are in
+the class NP. The decision problem is also NP-complete: it is in NP, and
+every problem in NP can be reduced to it in polynomial time. Karp listed
+the problem among his 21 NP-complete problems \citep{karp1972}. Nobody knows
+a classical algorithm for it that runs in polynomial time on every graph,
+and the question whether one exists is equivalent to the $\mathrm{P}
+\overset{?}{=} \mathrm{NP}$ question. We use only the following consequence
+of NP-completeness: the check of a candidate is cheap, which is what makes
+Grover's algorithm applicable, while the number of candidates grows
+exponentially.
+
+\subsection{What Grover's algorithm gives}
+
+With one qubit per edge, a graph with $m$ edges has $N = 2^m$ candidates,
+the subsets of its edges. Brute force checks all of them. Grover's algorithm
+needs about $\frac{\pi}{4}\sqrt{N/M} = \frac{\pi}{4}\,2^{m/2}/\sqrt{M}$
+runs of the check, where $M$ is the number of Hamiltonian cycles. This is a
+quadratic speedup \emph{over the brute-force search of the same search
+space}. It is not a speedup over the best classical algorithms, for two
+reasons.
+
+First, the classical brute force is not the best classical algorithm. The
+dynamic program of Held and Karp, which Bellman found independently \citep{bellman1962}, decides
+Hamiltonicity in time $O(2^n n^2)$ and uses space $O(2^n n)$
+\citep{heldkarp1962}. Bj\"orklund gave a randomized algorithm that runs in
+time $O^*(1.657^n)$, uses only polynomial space, and has one-sided error
+\citep{bjorklund2014}. Here $O^*$ hides factors that are polynomial in $n$.
+These running times depend on the number of vertices $n$.
+
+Second, the Grover search over edge subsets depends on the number of edges
+$m$, and $m$ can be as large as $n(n-1)/2$. A search over $2^m$ subsets
+needs about $2^{m/2}$ oracle calls. For a complete graph, this is about
+$2^{n(n-1)/4}$, which is much worse than $2^n$. A graph in which
+every vertex has degree~3 has $m = 3n/2$ edges, so Grover's algorithm needs about
+$2^{3n/4} \approx 1.682^n$ oracle calls, compared with $1.657^n$ for
+Bj\"orklund's algorithm. That does not beat the classical algorithm
+either, and the oracle of this chapter works only for fewer than six
+vertices anyway. For unstructured search, the square root is the best that
+any quantum algorithm can do \citep{bbbv1997}, but Hamiltonicity has a
+structure that classical algorithms exploit. This chapter uses the problem
+for what it is good at: a complete, small example of how one builds an
+oracle from a checking function.
+
+\subsection{The graphs of the program}
+
+The program defines 16 graphs, six with a Hamiltonian cycle and ten without.
+A \PY{Graph} object stores the number of vertices, a flag that tells
+whether we expect a cycle, a description, and the list of edges.
+\figref{fig:graphs2} shows the six graphs with a cycle. The ten others
+are a path, a star, two disjoint edges, a small tree
+(\emph{two lines with stray}), three triangles with a pendant vertex, and
+three graphs of five vertices (\emph{two lines with connector},
+\emph{bowtie}, and \emph{K(2,3)}) that are designed to fool a careless
+test. \secref{sec:results} lists all of them.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.72,
+  v/.style={circle,draw,inner sep=1pt,minimum size=11pt,font=\scriptsize}]
+  % triangle
+  \node[v] (t0) at (1,1.7) {0}; \node[v] (t1) at (0,0) {1};
+  \node[v] (t2) at (2,0) {2};
+  \draw (t0)--(t1)--(t2)--(t0);
+  \node[font=\scriptsize] at (1,-0.9) {triangle};
+  \begin{scope}[xshift=3.6cm]
+  \node[v] (r0) at (0,1.7) {0}; \node[v] (r1) at (1.7,1.7) {1};
+  \node[v] (r2) at (1.7,0) {2}; \node[v] (r3) at (0,0) {3};
+  \draw (r0)--(r1)--(r2)--(r3)--(r0);
+  \node[font=\scriptsize] at (0.85,-0.9) {rect};
+  \end{scope}
+  \begin{scope}[xshift=7.2cm]
+  \node[v] (d0) at (0,1.7) {0}; \node[v] (d1) at (1.7,1.7) {1};
+  \node[v] (d2) at (1.7,0) {2}; \node[v] (d3) at (0,0) {3};
+  \draw (d0)--(d1)--(d2)--(d3)--(d0); \draw (d0)--(d2);
+  \node[font=\scriptsize] at (0.85,-0.9) {rect+diag};
+  \end{scope}
+  \begin{scope}[yshift=-3.6cm]
+  \node[v] (k0) at (0,1.7) {0}; \node[v] (k1) at (1.7,1.7) {1};
+  \node[v] (k2) at (1.7,0) {2}; \node[v] (k3) at (0,0) {3};
+  \draw (k0)--(k1)--(k2)--(k3)--(k0); \draw (k0)--(k2); \draw (k1)--(k3);
+  \node[font=\scriptsize] at (0.85,-0.9) {complete-4};
+  \end{scope}
+  \begin{scope}[xshift=3.6cm,yshift=-3.6cm]
+  \foreach \i in {0,...,4} {
+    \node[v] (p\i) at ({90+72*\i}:1.1) {\i};
+  }
+  \draw (p0)--(p1)--(p2)--(p3)--(p4)--(p0);
+  \node[font=\scriptsize] at (0,-1.8) {loop-5};
+  \end{scope}
+  \begin{scope}[xshift=7.2cm,yshift=-3.6cm]
+  \foreach \i in {0,...,4} {
+    \node[v] (q\i) at ({90+72*\i}:1.1) {\i};
+  }
+  \draw (q0)--(q1)--(q2)--(q3)--(q4)--(q0); \draw (q0)--(q2);
+  \node[font=\scriptsize] at (0,-1.8) {loop-5+diag};
+  \end{scope}
+\end{tikzpicture}
+\caption{The six graphs of the program that have a Hamiltonian cycle.}
+\label{fig:graphs2}
+\end{figure}
+
+%=================================================================
+\section{Quantum Notation and the Gates We Need}
+\label{sec:quantum}
+
+\subsection{States and amplitudes}
+
+A qubit has two basis states, $\zero$ and $\one$. As column vectors,
+\[
+\zero = \bmat 1 \\ 0 \emat, \qquad \one = \bmat 0 \\ 1 \emat.
+\]
+A general state is $\ket{\psi} = a\zero + b\one$ with complex
+\emph{amplitudes} $a$ and $b$ and $|a|^2 + |b|^2 = 1$. Measuring the qubit
+gives $0$ with probability $|a|^2$ and $1$ with probability $|b|^2$.
+
+The basis states of $n$ qubits are the $2^n$ bit strings. As in qcc, we write
+a basis state as $\ket{q_0 q_1 \ldots q_{n-1}}$ with qubit~0 on the left.
+Read as a binary number, the bit string is the position of the amplitude in
+the state vector, so qubit~0 is the most significant bit. For three qubits,
+$\ket{110}$ is at position $1\cdot 4 + 1\cdot 2 + 0 = 6$, counting from~0.
+A state of $n$ qubits is a vector with $2^n$ amplitudes, and the
+probability of measuring the bit string $z$ is $|\psi_z|^2$. Basis states of
+several qubits are tensor products, for example
+\[
+\one \otimes \zero = \bmat 0 \\ 1 \emat \otimes \bmat 1 \\ 0 \emat
+= \bmat 0 \cdot 1 \\ 0 \cdot 0 \\ 1 \cdot 1 \\ 1 \cdot 0 \emat
+= \bmat 0 \\ 0 \\ 1 \\ 0 \emat = \ket{10}.
+\]
+
+In the program, the qubits that hold the answer are the first ones, which
+means they are the leftmost bits of every basis state. Because of that, the
+$2^m$ values of the edge register are \emph{contiguous blocks} of the state
+vector. This is why \PY{reshape(2**nedges, -1)} groups the amplitudes by
+edge subset in \secref{sec:answer}.
+
+\subsection{Single-qubit gates}
+
+A gate is a unitary matrix. We need two single-qubit gates, in qcc made by
+\PY{ops.PauliX} and \PY{ops.Hadamard}. The
+$X$ gate flips the qubit, and the Hadamard gate $H$ creates and undoes
+equal superpositions:
+\[
+X = \bmat 0 & 1 \\ 1 & 0 \emat, \qquad
+H = \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ 1 & -1 \emat.
+\]
+They act on the basis states as
+\begin{align*}
+X\zero &= \one, & X\one &= \zero, \\
+H\zero &= \frac{\zero + \one}{\sqrt{2}} = \ket{+}, &
+H\one &= \frac{\zero - \one}{\sqrt{2}} = \ket{-}.
+\end{align*}
+Both matrices are their own inverse: $X^2 = H^2 = I$. The state $\ket{-}$
+is special for us. Applying $X$ to it gives
+\begin{equation}
+X\ket{-} = \frac{X\zero - X\one}{\sqrt{2}} = \frac{\one - \zero}{\sqrt{2}}
+= -\ket{-}.
+\label{eq:x-minus}
+\end{equation}
+The state is an eigenvector of $X$ with eigenvalue $-1$. We use this in
+\secref{sec:phase-kickback}.
+
+\subsection{Controlled gates}
+
+A \emph{controlled gate} applies a gate to a \emph{target} qubit if one or
+more \emph{control} qubits are $\one$. The \CNOT\ gate has one control, the
+Toffoli gate (\CCX) has two. With the control as the left qubit and the
+target as the right qubit,
+\[
+\CNOT = \bmat 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\
+              0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \emat.
+\]
+The Toffoli gate is an $8 \times 8$ matrix. It is the identity on all basis
+states, except that it exchanges $\ket{110}$ and $\ket{111}$:
+\[
+\CCX = \left(\setlength{\arraycolsep}{2.5pt}
+\begin{array}{cccccccc}
+1&0&0&0&0&0&0&0\\ 0&1&0&0&0&0&0&0\\ 0&0&1&0&0&0&0&0\\ 0&0&0&1&0&0&0&0\\
+0&0&0&0&1&0&0&0\\ 0&0&0&0&0&1&0&0\\ 0&0&0&0&0&0&0&1\\ 0&0&0&0&0&0&1&0
+\end{array}\right).
+\]
+A \emph{multi-controlled $X$ gate} with $k$ controls flips the target if all
+$k$ controls are $\one$. We write $C^kX$. It exchanges the basis states in
+which all controls are $\one$ and the target is $\zero$ or $\one$ and leaves
+everything else alone.
+
+A control can also fire on $\zero$. This is a \emph{controlled-by-0} gate,
+drawn with an open circle. It equals the normal controlled gate with an $X$
+gate on the control qubit before and after. In qcc, a controlled-by-0
+control is passed as a one-element list. For example, the control list
+\PY{[0, 3, [4]]} means: qubits 0 and 3 must be $\one$, and qubit~4 must be
+$\zero$.
+
+\subsection{Phase kickback}
+\label{sec:phase-kickback}
+
+Let $c$ be a bit string of control values. A $C^kX$ gate whose target is in
+the state $\ket{-}$ acts as
+\begin{equation}
+C^kX \,\ket{c}\ket{-} =
+\begin{cases}
+-\ket{c}\ket{-} & \text{if all bits of } c \text{ are } 1, \\
+\ \ \ket{c}\ket{-} & \text{otherwise.}
+\end{cases}
+\label{eq:kickback}
+\end{equation}
+If the controls are not all~1, nothing happens. If they are all~1, the gate
+applies $X$ to $\ket{-}$, and \equref{eq:x-minus} turns this into a factor
+of $-1$ in front of the whole state. The target qubit does not change, and
+the sign appears in front of the basis state of the controls. This is
+called \emph{phase kickback}. It is the way in which a gate that flips a
+bit (a classical computation) is turned into a gate that flips a sign. For
+a superposition of control states, linearity applies the rule to every
+term. If $f(c) = 1$ marks the controls that fire, then
+\[
+C^kX \Bigl(\sum_c \alpha_c \ket{c}\Bigr)\ket{-}
+= \Bigl(\sum_c (-1)^{f(c)}\, \alpha_c \ket{c}\Bigr)\ket{-},
+\]
+and the target qubit remains $\ket{-}$ and is not entangled with the
+controls. The program prepares the target qubit \PY{chk} in $\ket{-}$ with
+an $X$ gate followed by an $H$ gate: $HX\zero = H\one = \ket{-}$.
+
+\subsection{Uncomputation}
+
+Every gate is unitary, so every gate has an inverse. If a circuit $U$
+computes something into helper qubits, then $U^{-1}$, the gates in reverse
+order with each gate inverted, restores the helper qubits. This is
+\emph{uncomputation}. Suppose $U$ maps $\ket{x}\ket{0} \to \ket{x}\ket{h(x)}$,
+where $\ket{x}$ is the main register and $\ket{h(x)}$ the helper register.
+Suppose a second step $V$ changes only the sign of the states with a
+property that is visible in $h(x)$. Then $U^{-1} V U$ changes the sign of
+the same states of the main register and leaves the helper register in
+$\ket{0}$ for every $x$. If we did not apply $U^{-1}$, the helper register
+would contain $h(x)$ and would be entangled with the main register. Parts of
+the state with different $h(x)$ cannot interfere with each other, and
+interference is what Grover's algorithm needs.
+
+%=================================================================
+\section{Grover's Algorithm}
+\label{sec:grover}
+
+\subsection{The task}
+
+Let $N = 2^m$ be the number of basis states of an $m$-qubit register. We
+call a basis state \emph{good} if it passes the test and \emph{bad}
+otherwise. There are $M$ good states and $N - M$ bad ones. We assume
+$1 \le M < N$ for now. The test is available as an \emph{oracle}, a
+unitary $O$ that changes the sign of every good basis state and leaves the
+bad ones alone:
+\[
+O\ket{x} = \begin{cases} -\ket{x} & x \text{ good}, \\
+\ \ \ket{x} & x \text{ bad.}\end{cases}
+\]
+In \secref{sec:phase-kickback}, we saw how to build such an operation from
+a controlled $X$ gate and a target in $\ket{-}$.
+
+The algorithm starts in the \emph{uniform superposition}
+\[
+\ket{s} = H^{\otimes m}\ket{0\ldots 0}
+= \frac{1}{\sqrt{N}} \sum_{x=0}^{N-1} \ket{x},
+\]
+the state in which all $N$ amplitudes equal $1/\sqrt{N}$, and repeats a
+fixed sequence of operations, the \emph{Grover iteration}. Each iteration
+applies the oracle and then the \emph{diffuser}, which we define below.
+The derivation in this section follows the standard one
+\citep[Chapter~6]{qcqi}.
+
+\subsection{Two vectors span everything}
+
+Write the sum of the good basis states and the sum of the bad ones as two
+normalized vectors:
+\[
+\ket{g} = \frac{1}{\sqrt{M}} \sum_{x \text{ good}} \ket{x}, \qquad
+\ket{b} = \frac{1}{\sqrt{N - M}} \sum_{x \text{ bad}} \ket{x}.
+\]
+They are orthogonal because they have no basis state in common. The uniform
+state is a combination of the two:
+\begin{equation}
+\ket{s} = \sqrt{\frac{M}{N}}\,\ket{g} + \sqrt{\frac{N-M}{N}}\,\ket{b}
+= \sin\theta \,\ket{g} + \cos\theta \,\ket{b},
+\qquad \sin\theta = \sqrt{\frac{M}{N}}.
+\label{eq:theta}
+\end{equation}
+To see this, note that $\ket{s}$ has the amplitude $1/\sqrt{N}$ on each of
+the $M$ good states. The vector $\sin\theta \ket{g}$ has the amplitude
+$\sqrt{M/N}\cdot 1/\sqrt{M} = 1/\sqrt{N}$ on each of them, which is the
+same. The argument for the bad states is the same. The angle $\theta$ is
+small if $M \ll N$. We draw the plane of $\ket{b}$ and $\ket{g}$ with
+$\ket{b}$ as the horizontal axis (\figref{fig:rotation}). The vector
+$\ket{s}$ lies at the angle $\theta$ above the horizontal axis.
+
+The oracle acts on the two vectors as $O\ket{g} = -\ket{g}$ and
+$O\ket{b} = \ket{b}$. It maps the plane into itself, and in the basis
+$(\ket{b}, \ket{g})$ it is the matrix
+\[
+O = \bmatr 1 & 0 \\ 0 & -1 \emat.
+\]
+This is a \emph{reflection about the horizontal axis}: it flips the
+vertical component and keeps the horizontal one.
+
+\subsection{The diffuser is a reflection about $\ket{s}$}
+
+The \emph{reflection about} $\ket{s}$ is the operator
+\begin{equation}
+R = 2\kouters{s} - I.
+\label{eq:reflection}
+\end{equation}
+It leaves $\ket{s}$ unchanged, because $R\ket{s} = 2\ket{s} - \ket{s}$, and
+it flips every vector $\ket{v}$ that is orthogonal to $\ket{s}$, because
+$R\ket{v} = 0 - \ket{v}$. Its action on a vector with amplitudes $v_x$
+has a simple form. The inner product $\ip{s}{v}$ is the sum of all $v_x$
+divided by $\sqrt{N}$, and $\ket{s}$ has the entries $1/\sqrt{N}$, so
+$\kouters{s}\ket{v}$ has all entries equal to the mean
+$\bar{v} = \frac{1}{N}\sum_x v_x$. Hence
+\begin{equation}
+(R v)_x = 2\bar{v} - v_x.
+\label{eq:mean}
+\end{equation}
+This is the reason why $R$ is called \emph{inversion about the mean}. An
+amplitude below the mean moves above it and the other way around, by the
+same distance.
+
+In the basis $(\ket{b}, \ket{g})$, the vector $\ket{s}$ is
+$(\cos\theta, \sin\theta)^T$. Therefore
+\[
+R = 2 \bmat \cos^2\theta & \cos\theta\sin\theta \\
+            \cos\theta\sin\theta & \sin^2\theta \emat - I
+  = \bmatr \cos 2\theta & \sin 2\theta \\ \sin 2\theta & -\cos 2\theta \emat,
+\]
+where we used $2\cos^2\theta - 1 = \cos 2\theta$,
+$2\sin^2\theta - 1 = -\cos 2\theta$, and $2\sin\theta\cos\theta =
+\sin 2\theta$. Also $R$ maps the plane to itself, since it is built from
+$\ket{s}$, which lies in the plane. The product of the two reflections is
+\begin{equation}
+G_0 = R\,O
+= \bmatr \cos 2\theta & \sin 2\theta \\ \sin 2\theta & -\cos 2\theta \emat
+  \bmatr 1 & 0 \\ 0 & -1 \emat
+= \bmatr \cos 2\theta & -\sin 2\theta \\ \sin 2\theta & \cos 2\theta \emat.
+\label{eq:rotation}
+\end{equation}
+This is a rotation by the angle $2\theta$ towards $\ket{g}$. Two
+reflections make a rotation by twice the angle between their mirror axes,
+and the axes here are the horizontal axis and the line through $\ket{s}$,
+which have the angle $\theta$ between them.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=3.2,>=Stealth]
+  \draw[->] (-0.1,0) -- (1.15,0) node[right] {$\ket{b}$};
+  \draw[->] (0,-0.1) -- (0,1.15) node[above] {$\ket{g}$};
+  \draw[dashed] (0,0) circle (1);
+  \def\th{20.7}
+  \draw[very thick,->] (0,0) -- (\th:1) node[right] {$\ket{s}$};
+  \draw[very thick,->] (0,0) -- ({3*\th}:1) node[above right]
+    {$G_0\ket{s}$};
+  \draw[very thick,->] (0,0) -- ({5*\th}:1) node[above]
+    {$G_0^2\ket{s}$};
+  \draw (0.30,0) arc (0:\th:0.30);
+  \node at (0.40,0.06) {\small $\theta$};
+  \draw (0.52,0.0) arc (0:{3*\th}:0.52);
+  \node[font=\small] at (0.66,0.25) {$3\theta$};
+  \draw[dotted] (0,0) -- ({-\th}:1) node[below right] {$O\ket{s}$};
+\end{tikzpicture}
+\caption{The plane of $\ket{b}$ and $\ket{g}$ for $\theta = 20.7^\circ$,
+which is the triangle graph with $N = 8$ and $M = 1$. The oracle reflects
+$\ket{s}$ about the horizontal axis (dotted). The reflection $R$ about
+$\ket{s}$ then maps $O\ket{s}$ to $G_0\ket{s}$ at the angle $3\theta$. Each
+further iteration adds $2\theta$.}
+\label{fig:rotation}
+\end{figure}
+
+\subsection{Success probability}
+
+Starting from $\ket{s}$ at the angle $\theta$, $k$ iterations of $G_0$ give
+the angle $\theta + 2k\theta$:
+\begin{equation}
+G_0^k\ket{s} = \cos\bigl((2k+1)\theta\bigr)\ket{b}
+             + \sin\bigl((2k+1)\theta\bigr)\ket{g}.
+\label{eq:state-k}
+\end{equation}
+Measuring gives a good basis state with the probability of the $\ket{g}$
+component,
+\begin{equation}
+P(k) = \sin^2\bigl((2k+1)\theta\bigr).
+\label{eq:pk}
+\end{equation}
+Within $\ket{g}$, all good states have the same amplitude, so each good
+state has the probability $P(k)/M$. We have $P = 1$ at
+$(2k+1)\theta = \pi/2$, that is, at
+\begin{equation}
+k^* = \frac{\pi}{4\theta} - \frac{1}{2}.
+\label{eq:kstar}
+\end{equation}
+The number of iterations has to be an integer. If $k$ is the integer
+closest to $k^*$, then $|k - k^*| \le \frac{1}{2}$ and
+$|(2k+1)\theta - \pi/2| = 2\theta |k - k^*| \le \theta$. The failure
+probability is $\cos^2((2k+1)\theta) \le \sin^2\theta = M/N$, so
+\begin{equation}
+P(k) \ge 1 - \frac{M}{N} \quad\text{for the integer } k \text{ closest to } k^*.
+\label{eq:pbound}
+\end{equation}
+For small $\theta$, we have $\theta \approx \sin\theta = \sqrt{M/N}$, and
+$k^* \approx \frac{\pi}{4}\sqrt{N/M}$. If one runs too many iterations, the
+state rotates past $\ket{g}$ and the probability falls again. The
+success probability is periodic in $k$, as \figref{fig:probs} shows.
+
+\subsection{The diffuser that qcc builds}
+\label{sec:diffuser-derivation}
+
+The program does not apply $R$ of \equref{eq:reflection} directly. It builds
+the following circuit on the edge register $e$ (see \PY{diffuser} in
+\secref{sec:oracle}):
+\[
+D = \bigl(H^{\otimes m}\bigr)\bigl(X^{\otimes m}\bigr)\,
+    C^mX\,\bigl(X^{\otimes m}\bigr)\bigl(H^{\otimes m}\bigr).
+\]
+The $C^mX$ gate has the $m$ qubits of the edge register as controls and the
+qubit \PY{chk} as target, which is in the state $\ket{-}$. By
+\equref{eq:kickback}, it multiplies a basis state of the edge register by
+$-1$ if all its bits are 1 and leaves the other basis states alone. So it
+acts on the register as the matrix
+\[
+I - 2\kouters{1\ldots 1},
+\]
+and \PY{chk} stays in $\ket{-}$. Conjugating with $X^{\otimes m}$ exchanges
+$\ket{1\ldots 1}$ and $\ket{0\ldots 0}$, because $X$ exchanges $\zero$ and
+$\one$ on each qubit. This gives $I - 2\kouters{0\ldots 0}$. Conjugating
+with $H^{\otimes m}$ maps $\ket{0\ldots 0}$ to $\ket{s}$, and since
+$(H^{\otimes m})^2 = I$, we get
+\begin{equation}
+D = H^{\otimes m} X^{\otimes m} \bigl(I - 2\kouters{1\ldots 1}\bigr)
+X^{\otimes m} H^{\otimes m}
+= I - 2\kouters{s} = -R.
+\label{eq:diffuser}
+\end{equation}
+The qcc diffuser is therefore the reflection $R$ \emph{up to a global
+factor $-1$}. A global factor does not change any probability, and it
+does not change how amplitudes interfere with each other, since it multiplies
+all of them. A Grover iteration in the program is
+$G = D\,O = -R\,O = -G_0$. After $k$ iterations the state is
+$(-1)^k G_0^k \ket{s}$, with the amplitudes of
+\equref{eq:state-k} and an alternating overall sign. The program output of
+\secref{sec:oracle} shows this alternation.
+
+For $m = 2$, the diffuser matrix on the edge register is $I - 2\kouters{s}$
+with $\ket{s} = \frac{1}{2}(1,1,1,1)^T$:
+\[
+D = I - \frac{1}{2}\bmatr 1&1&1&1 \\ 1&1&1&1 \\ 1&1&1&1 \\ 1&1&1&1 \emat
+  = \frac{1}{2}\bmatr 1 & -1 & -1 & -1 \\ -1 & 1 & -1 & -1 \\
+                      -1 & -1 & 1 & -1 \\ -1 & -1 & -1 & 1 \emat.
+\]
+We can obtain this matrix from the program. We run \PY{diffuser} on each of
+the four basis states of a two-qubit edge register, with \PY{chk} in
+$\ket{-}$, and read the amplitudes of the edge register. They come with the
+factor $1/\sqrt{2}$ of $\ket{-}$, which we multiply away:
+\begin{pycode}
+>>> import itertools, math
+>>> import numpy as np
+>>> from src import hamiltonian_cycle as hc
+>>> from src.lib import circuit, helper, ops
+>>> np.set_printoptions(linewidth=75)
+>>> def diffuser_matrix(m):
+...   cols = []
+...   for val in range(2**m):
+...     qc = circuit.qc('d')
+...     e = qc.reg(m, helper.val2bits(val, m))
+...     chk = qc.reg(1, 0)[0]
+...     aux = qc.reg(max(m - 1, 1), 0)
+...     qc.x(chk)
+...     qc.h(chk)
+...     hc.diffuser(qc, e, chk, aux)
+...     psi = np.asarray(qc.psi).reshape(2**m, -1)
+...     cols.append(psi[:, 0] * math.sqrt(2))
+...   return np.array(cols).T
+>>> np.round(diffuser_matrix(2).real, 3)
+array([[ 0.5, -0.5, -0.5, -0.5],
+       [-0.5,  0.5, -0.5, -0.5],
+       [-0.5, -0.5,  0.5, -0.5],
+       [-0.5, -0.5, -0.5,  0.5]], dtype=float32)
+\end{pycode}
+The result agrees with the matrix above. For $m = 3$, the same function
+returns the matrix $I - \frac{1}{4}J$ with $J$ the matrix of ones. We check
+this for $m = 2, 3, 4$ against the formula $I - 2\kouters{s}$:
+\begin{pycode}
+>>> for m in (2, 3, 4):
+...   s = np.ones(2**m) / math.sqrt(2**m)
+...   print(m, np.abs(diffuser_matrix(m) - (np.eye(2**m) - 2 * np.outer(s, s))).max() < 1e-6)
+2 True
+3 True
+4 True
+\end{pycode}
+
+\subsection{The number of iterations in the program}
+\label{sec:iterations}
+
+The program chooses
+\begin{equation}
+k = \left\lfloor \frac{\pi}{4}\sqrt{\frac{N}{M}} \right\rfloor,
+\label{eq:kprogram}
+\end{equation}
+where $\lfloor\cdot\rfloor$ rounds down (the Python function \PY{int} on a
+positive number). The reason for rounding down instead of to the nearest
+integer follows from \equref{eq:kstar}. With $\sin\theta = \sqrt{M/N}$,
+the quantity inside the brackets is $x = \pi/(4\sin\theta)$. Since
+$\sin\theta < \theta$, we have $x > \pi/(4\theta) = k^* + \frac{1}{2}$. The
+difference is small for small $\theta$, because $1/\sin\theta - 1/\theta
+\approx \theta/6$, so $x \approx k^* + \frac{1}{2} + \frac{\pi\theta}{24}$.
+Then $\lfloor x \rfloor$ is about $\lfloor k^* + \frac{1}{2} \rfloor$, which
+is $k^*$ rounded to the nearest integer. The offset of $\frac{1}{2}$ in
+\equref{eq:kstar} is already built into the floor. Rounding $x$ itself would
+add the offset a second time and sometimes overshoot by one iteration. The
+program's rule $\lfloor x\rfloor$ and the nearest integer to $k^*$ differ
+only when the fractional part of $k^* + \frac{1}{2}$ lies within about
+$\pi\theta/24$ below~1. Rounding $x$ itself differs from $\lfloor x\rfloor$
+whenever the fractional part of $x$ is at least $\frac12$, as for
+\emph{complete-4} below.
+
+For large $M/N$, this approximation does not hold. With $M/N = 1/2$, we
+have $\theta = 45^\circ$ and $k = \lfloor \frac{\pi}{4}\sqrt{2}\rfloor = 1$,
+which gives $P = \sin^2 135^\circ = 0.5$. The program's graphs have small
+ratios $M/N$. This session computes for each of the six graphs with a cycle
+the angle, $x$, the nearest integer to $k^*$, the program's $k$, and the
+success probabilities of the program's rule and of rounding $x$:
+\begin{pycode}
+>>> def grover_row(name, N, M):
+...   th = math.asin(math.sqrt(M / N))
+...   x = math.pi / 4 * math.sqrt(N / M)
+...   kstar = math.pi / (4 * th) - 0.5
+...   P = lambda k: math.sin((2 * k + 1) * th) ** 2
+...   kprog, kround = int(x), round(x)
+...   print(f'{name:11} N={N:2} M={M} theta={math.degrees(th):5.2f} x={x:5.3f} '
+...         f'k*={kstar:5.3f} k={kprog} P={P(kprog):.4f} '
+...         f'round(x)={kround} P={P(kround):.4f}')
+>>> for name, m, M in [('triangle', 3, 1), ('rect', 4, 1), ('rect+diag', 5, 1),
+...                    ('complete-4', 6, 3), ('loop-5', 5, 1), ('loop-5+diag', 6, 1)]:
+...   grover_row(name, 2**m, M)
+triangle    N= 8 M=1 theta=20.70 x=2.221 k*=1.673 k=2 P=0.9453 round(x)=2 P=0.9453
+rect        N=16 M=1 theta=14.48 x=3.142 k*=2.608 k=3 P=0.9613 round(x)=3 P=0.9613
+rect+diag   N=32 M=1 theta=10.18 x=4.443 k*=3.920 k=4 P=0.9992 round(x)=4 P=0.9992
+complete-4  N=64 M=3 theta=12.50 x=3.628 k*=3.099 k=3 P=0.9981 round(x)=4 P=0.8531
+loop-5      N=32 M=1 theta=10.18 x=4.443 k*=3.920 k=4 P=0.9992 round(x)=4 P=0.9992
+loop-5+diag N=64 M=1 theta= 7.18 x=6.283 k*=5.767 k=6 P=0.9966 round(x)=6 P=0.9966
+\end{pycode}
+For \emph{complete-4}, with $N = 64$ and $M = 3$, the value is $x = 3.628$.
+The floor gives $k = 3$ with $P = 0.998$, while rounding $x$ would give
+$k = 4$ with $P = 0.853$. In all six cases, the program's $k$ is the integer
+nearest to $k^*$. The lowest success probability is the triangle's, $0.945$. The bound
+\equref{eq:pbound} is tightest for \emph{loop-5+diag}: it gives $0.984$ and
+the program reaches $0.9966$.
+
+We can also ask how the rule behaves for larger search spaces with $M = 1$.
+It never drops below the triangle's value in the range checked here:
+\begin{pycode}
+>>> def prog_prob(N, M):
+...   th = math.asin(math.sqrt(M / N))
+...   k = int(math.pi / 4 * math.sqrt(N / M))
+...   return k, math.sin((2 * k + 1) * th) ** 2
+>>> min((prog_prob(2**m, 1)[1], m) for m in range(3, 41))
+(0.9453124999999999, 3)
+>>> prog_prob(4, 2), prog_prob(4, 3)
+((1, 0.4999999999999996), (0, 0.7499999999999999))
+>>> min((prog_prob(N, M)[1], N, M) for N in range(4, 600) for M in range(1, N // 4 + 1))
+(0.8131661019595932, 214, 33)
+\end{pycode}
+For $M = 1$ and $N = 2^m$ with $3 \le m \le 40$, the smallest value is
+$0.945$, at $m = 3$. In general, the claim ``the probability is above
+$0.9$'' of the program does not hold for every $N$ and $M$: for $N = 214$
+and $M = 33$ the rule gives only $0.813$. It holds for the 16 graphs of the
+program, as \secref{sec:results} shows.
+
+\subsection{Simulated success probability}
+
+\figref{fig:probs} compares the formula \equref{eq:pk} with the success
+probability obtained from the simulation of the program's circuit, for the
+triangle ($N = 8$, $M = 1$) and \emph{complete-4} ($N = 64$, $M = 3$). The
+markers are the summed probabilities of the solution subsets, read from the
+state vector of the full circuit after $k$ Grover iterations, for
+$k = 0, 1, \ldots, 12$. The lines are \equref{eq:pk}. They agree to within
+$3\cdot 10^{-5}$ (accumulated single-precision rounding of the simulator). The program stops at $k = 2$ and $k = 3$
+for the two graphs.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=11.5cm, height=6.4cm,
+  xlabel={iterations $k$}, ylabel={success probability},
+  xmin=0, xmax=12.3, ymin=0, ymax=1.05,
+  xtick={0,1,...,12}, ytick={0,0.25,0.5,0.75,1},
+  grid=major, grid style={gray!25},
+  legend style={at={(0.5,1.04)}, anchor=south, font=\footnotesize,
+    legend columns=2},
+  tick label style={font=\footnotesize}]
+\addplot[domain=0:12, samples=241, thin, black]
+  {sin(deg((2*x+1)*0.361367))^2};
+\addlegendentry{triangle, formula}
+\addplot[domain=0:12, samples=241, thin, red!70!black]
+  {sin(deg((2*x+1)*0.218235))^2};
+\addlegendentry{complete-4, formula}
+% triangle
+\addplot[only marks, mark=*, mark size=1.5pt, black] coordinates {
+(0,0.1250) (1,0.7812) (2,0.9453) (3,0.3301) (4,0.0122) (5,0.5480) (6,0.9998) (7,0.5770) (8,0.0195) (9,0.3029) (10,0.9313) (11,0.8049) (12,0.1450)
+};
+\addlegendentry{triangle, simulation}
+% complete-4
+\addplot[only marks, mark=*, mark size=1.5pt, red!70!black] coordinates {
+(0,0.0469) (1,0.3708) (2,0.7871) (3,0.9981) (4,0.8531) (5,0.4557) (6,0.0899) (7,0.0173) (8,0.2897) (9,0.7125) (10,0.9833) (11,0.9087) (12,0.5419)
+};
+\addlegendentry{complete-4, simulation}
+\end{axis}
+\end{tikzpicture}
+\caption{Probability of measuring a solution after $k$ Grover iterations.
+The curves are $\sin^2((2k+1)\theta)$ with $\theta = 0.3614$ (triangle) and
+$\theta = 0.2182$ (\emph{complete-4}), evaluated for real $k$. The markers
+are computed by the simulator.}
+\label{fig:probs}
+\end{figure}
+
+%=================================================================
+\section{The Encoding}
+\label{sec:encoding}
+
+\subsection{One qubit per edge}
+
+The program numbers the edges of a graph in the order of its edge list:
+$e_0, e_1, \ldots, e_{m-1}$. The edge register has one qubit for each of
+them. The basis state $\ket{b_0 b_1 \ldots b_{m-1}}$ stands for the subset
+of the edges that contains $e_i$ if and only if $b_i = 1$. The triangle has
+the edges $e_0 = (0,1)$, $e_1 = (1,2)$, and $e_2 = (2,0)$. It has
+$2^3 = 8$ subsets:
+
+\begin{center}
+\begin{tabular}{@{}ccll@{}}
+\toprule
+State & Index & Selected edges & Hamiltonian cycle? \\
+\midrule
+$\ket{000}$ & 0 & none & no \\
+$\ket{001}$ & 1 & $(2,0)$ & no \\
+$\ket{010}$ & 2 & $(1,2)$ & no \\
+$\ket{011}$ & 3 & $(1,2), (2,0)$ & no \\
+$\ket{100}$ & 4 & $(0,1)$ & no \\
+$\ket{101}$ & 5 & $(0,1), (2,0)$ & no \\
+$\ket{110}$ & 6 & $(0,1), (1,2)$ & no \\
+$\ket{111}$ & 7 & $(0,1), (1,2), (2,0)$ & yes: $0 \to 1 \to 2 \to 0$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Qubit~0 is the leftmost bit, so $e_0$ is the most significant bit of the
+index. The function \PY{helper.val2bits(val, n)} converts an index to a list
+of $n$ bits with the most significant bit first:
+\begin{pycode}
+>>> from src import hamiltonian_cycle as hc
+>>> from src.lib import circuit, helper, ops
+>>> tri = hc.Graph(3, True, 'triangle', [(0, 1), (1, 2), (2, 0)])
+>>> for val in range(8):
+...   bits = helper.val2bits(val, 3)
+...   sel = [ed for ed, b in zip(tri.edges, bits) if b]
+...   print(val, bits, sel, tri.cycle(bits))
+0 [0, 0, 0] [] None
+1 [0, 0, 1] [(2, 0)] None
+2 [0, 1, 0] [(1, 2)] None
+3 [0, 1, 1] [(1, 2), (2, 0)] None
+4 [1, 0, 0] [(0, 1)] None
+5 [1, 0, 1] [(0, 1), (2, 0)] None
+6 [1, 1, 0] [(0, 1), (1, 2)] None
+7 [1, 1, 1] [(0, 1), (1, 2), (2, 0)] [0, 1, 2]
+\end{pycode}
+A solution is a subset, not a trip with a starting vertex and a direction.
+The cycle $0 \to 1 \to 2 \to 0$, the cycle $2 \to 1 \to 0 \to 2$, and all
+other ways to traverse the triangle are the same subset, $\ket{111}$. The
+number of solutions $M$ is the number of different Hamiltonian cycles as
+vertex sets of edges. For the complete graph on $n$ vertices, it is
+$(n-1)!/2$, so $M = 3$ for $n = 4$ and $M = 12$ for $n = 5$.
+
+\subsection{The Graph class}
+
+The class \PY{Graph} stores the graph. Its constructor checks the
+conditions that we put in the definition of a simple graph. It rejects an
+edge with a vertex outside the range $0 \ldots n-1$, an edge from a
+vertex to itself, and an edge that appears twice, also in the reversed
+form $(1,0)$ after $(0,1)$. Without these checks, the circuit and the
+classical test would both be wrong. For example, the walk in
+\PY{Graph.cycle} below needs the two neighbors of a vertex to be
+different:
+\begin{pycode}
+class Graph:
+  """Hold a graph definition."""
+
+  def __init__(self, num_vertices: int, expected: bool, desc: str,
+               edges: List[Tuple[int, int]]):
+    for fr, to in edges:
+      if not (0 <= fr < num_vertices and 0 <= to < num_vertices) or fr == to:
+        raise ValueError(f'{desc}: invalid edge ({fr}, {to}).')
+    if len({frozenset(edge) for edge in edges}) != len(edges):
+      raise ValueError(f'{desc}: duplicate edges.')
+
+    self.num = num_vertices
+    self.edges = edges
+    self.desc = desc
+    self.expected = expected
+
+  def incident(self, v: int) -> List[int]:
+    """Return the indices of the edges of vertex v."""
+
+    return [idx for idx, edge in enumerate(self.edges) if v in edge]
+\end{pycode}
+The method \PY{incident(v)} returns the \emph{indices} of the edges that
+touch vertex $v$, in the order of the edge list. It is the only graph
+query that the quantum circuit needs. For vertex~0 of the triangle we get
+the edges $e_0 = (0,1)$ and $e_2 = (2,0)$:
+\begin{pycode}
+>>> tri.incident(0), tri.incident(1), tri.incident(2)
+([0, 2], [0, 1], [1, 2])
+>>> try:
+...   hc.Graph(3, True, 'bad', [(0, 1), (1, 0)])
+... except ValueError as err:
+...   print(err)
+bad: duplicate edges.
+\end{pycode}
+
+\subsection{The registers}
+\label{sec:registers}
+
+The circuit has four groups of qubits, which the program calls
+\emph{registers}. Let the graph have $n$ vertices and $m$ edges.
+\begin{center}
+\begin{tabular}{@{}llp{6.4cm}@{}}
+\toprule
+Register & Size & Purpose \\
+\midrule
+\PY{e}   & $m$ & The edge register. A basis state is an edge subset. \\
+\PY{deg} & $n$ & Work qubits. After the degree check, \PY{deg[v]} is
+  $\one$ if vertex $v$ has exactly two selected edges. \\
+\PY{chk} & 1 & The qubit in the state $\ket{-}$ that turns bit flips
+  into sign changes. \\
+\PY{aux} & $\max(m, n) - 1$ & Scratch qubits for multi-controlled gates. \\
+\bottomrule
+\end{tabular}
+\end{center}
+In the code, the registers follow each other in this order, with \PY{e}
+first. The total number of qubits is
+\begin{equation}
+m + n + 1 + \bigl(\max(m,n) - 1\bigr) = m + n + \max(m, n).
+\label{eq:qubits}
+\end{equation}
+The edge register is the part that holds the answer. All other qubits are
+tools. Their purpose is explained in \secref{sec:degree} (\PY{deg},
+\PY{aux}) and \secref{sec:phase-kickback} (\PY{chk}). For the triangle,
+$m = n = 3$ and the qubits are numbered as follows:
+\begin{pycode}
+>>> qc = circuit.qc('hamiltonian cycle')
+>>> nedges = len(tri.edges)
+>>> e = qc.reg(nedges, 0)
+>>> deg = qc.reg(tri.num, 0)
+>>> chk = qc.reg(1, 0)[0]
+>>> aux = qc.reg(max(nedges, tri.num) - 1, 0)
+>>> print(list(e), list(deg), chk, list(aux), qc.nbits)
+[0, 1, 2] [3, 4, 5] 6 [7, 8] 9
+\end{pycode}
+So the triangle uses 9 qubits, and its state vector has $2^9 = 512$
+amplitudes. The size of \PY{aux} comes from the largest multi-controlled
+gate in the circuit, which has $\max(m, n)$ controls. The oracle has $n$
+controls, one for each vertex. The diffuser has $m$ controls, one for each
+edge. The degree check gates have as many controls as the vertex has
+edges, which is at most $\min(m, n-1)$. A gate with $k \ge 3$ controls needs
+$k - 1$ scratch qubits (see \secref{sec:multi-control}), so $\max(m,n) - 1$
+suffice. This is exactly what the larger of the oracle and the diffuser
+needs. For the triangle, the diffuser has three controls and needs two
+scratch qubits, and the program reserves $\max(3,3) - 1 = 2$. For
+\emph{rect+diag}, the diffuser has five controls and needs four scratch
+qubits, and the program reserves $\max(5,4) - 1 = 4$.
+
+%=================================================================
+\section{The Classical Definition and Why Connectivity Can Be Skipped}
+\label{sec:classical}
+
+\subsection{Two conditions}
+
+Let $S$ be a subset of the edges of a graph with $n \ge 3$ vertices. Then
+$S$ is the edge set of a Hamiltonian cycle if and only if
+
+\begin{enumerate}
+\renewcommand{\labelenumi}{(\alph{enumi})}
+\item every vertex of the graph touches exactly two edges of $S$, and
+\item the edges of $S$, as a graph on all $n$ vertices, are connected,
+  that is, one can walk from every vertex to every other vertex along
+  edges of $S$.
+\end{enumerate}
+In a Hamiltonian cycle, every vertex is entered once and left once, which
+gives (a), and one can reach every vertex by following the cycle, which
+gives (b). Conversely, assume (a) and (b). Start at any vertex and follow
+an edge of $S$ to a neighbor. At every vertex we arrive at, we have used
+one of its two edges of $S$ and can leave by the other. The walk never
+gets stuck. It cannot visit a vertex a second time before it returns to
+the start, because that vertex would then have three edges of $S$: the two
+edges used on the first visit and the one used on the second arrival. So
+the walk returns to the start with a closed cycle, and by (b) this cycle
+reaches all vertices. Indeed, every vertex on the cycle has exactly two
+edges of $S$, and both belong to the cycle, so no edge of $S$ leads from
+the cycle to a vertex outside, and such a vertex could not be connected to
+it.
+
+\subsection{Condition (a) implies that $S$ has $n$ edges}
+
+Every edge of $S$ has two end points, so the degrees of the vertices in $S$
+add up to twice the number of edges: $\sum_v \deg_S(v) = 2|S|$
+(the handshake lemma). Under (a), every degree is 2, and the left side is
+$2n$. So $|S| = n$ for every subset that satisfies (a). The program does not
+need a separate check of the number of edges in the circuit. The classical
+test \PY{Graph.cycle} does check the number first, because this is a cheap
+way to reject most subsets before it builds neighbor lists, but the check
+is implied by (a).
+
+This also shows that a subset with a different number of edges can never be
+marked by the oracle. For \emph{rect+diag}, the subsets with all degrees
+equal to~2 can be listed by brute force:
+\begin{pycode}
+>>> rd = hc.Graph(4, True, 'rect+diag', [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)])
+>>> def degrees(g, bits):
+...   return [sum(b for b, ed in zip(bits, g.edges) if v in ed)
+...           for v in range(g.num)]
+>>> [(val, helper.val2bits(val, 5), degrees(rd, helper.val2bits(val, 5)))
+...  for val in range(32)
+...  if all(d == 2 for d in degrees(rd, helper.val2bits(val, 5)))]
+[(30, [1, 1, 1, 1, 0], [2, 2, 2, 2])]
+\end{pycode}
+There is only one subset with all degrees equal to 2, and it has four
+edges.
+
+\subsection{Condition (a) gives disjoint cycles}
+
+Assume only (a). The walk argument of the first subsection did not use (b),
+except at its very end. It shows that the walk from any vertex returns to
+its start and closes a cycle, and that this cycle contains every edge of
+$S$ at its vertices. Therefore every connected piece of $S$ is a cycle, and
+the vertices of different pieces are different. In other words, $S$ is a
+set of \emph{disjoint cycles} that together cover all $n$ vertices.
+Condition (b) holds if and only if there is only one such cycle.
+
+Each cycle in a simple graph has at least three vertices. A cycle with one
+vertex would need an edge from the vertex to itself, which the program
+rejects. A cycle with two vertices would need two different edges between
+the same two vertices, which the program also rejects. So $S$ can only be
+the union of two or more disjoint cycles if $n \ge 3 + 3 = 6$.
+
+\begin{quote}
+\textbf{Claim.} For a simple graph with $3 \le n \le 5$ vertices, a subset
+$S$ of the edges is a Hamiltonian cycle if and only if it satisfies (a).
+\end{quote}
+Indeed, (a) gives a set of disjoint cycles that covers the vertices. By the
+argument above there is only one cycle, since two cycles would need six
+vertices. So (b) holds. This is the reason why the program tests only (a) in
+the circuit. For $n \le 2$ the claim holds trivially, because (a) cannot be
+satisfied in a simple graph. The claim fails for $n = 6$. The graph made of
+two disjoint triangles has all degrees equal to 2 but no Hamiltonian cycle:
+\begin{pycode}
+>>> two = hc.Graph(6, False, 'two triangles',
+...                [(0, 1), (1, 2), (2, 0), (3, 4), (4, 5), (5, 3)])
+>>> bits = [1, 1, 1, 1, 1, 1]
+>>> degrees(two, bits), two.cycle(bits)
+([2, 2, 2, 2, 2, 2], None)
+>>> try:
+...   hc.build_circuit(two)
+... except ValueError as err:
+...   print(err)
+The oracle requires graphs with fewer than 6 vertices.
+\end{pycode}
+The program protects itself: \PY{build_circuit} raises an error for six or
+more vertices. \secref{sec:limits} sketches what a circuit for larger graphs
+would have to add.
+
+The comment at the top of the program says that, with (a), ``each of these
+cycles needs at least 3 vertices, hence there must be at least 6 vertices
+for two of them''. This is correct for simple graphs, and the constructor of
+\PY{Graph} enforces simplicity. We checked the claim also by computer for
+all 16 graphs of the program. \secref{sec:results} shows that the set of
+subsets for which the quantum oracle flips the sign is equal to the set of
+solutions found by the classical test.
+
+\subsection{The classical test, line by line}
+\label{sec:cycle-code}
+
+The classical test checks (a) and (b) directly and does not rely on the
+claim above. It is the method \PY{Graph.cycle}. We go through it in two
+pieces. The first piece rejects subsets that violate (a):
+\begin{pycode}
+  def cycle(self, bits: Sequence[int]) -> Optional[List[int]]:
+    """Return the vertices of the cycle, or None if bits is not a cycle."""
+
+    # bits selects the edges, in the order of self.edges. This is the
+    # classical check for both (a) and (b) from above.
+    selected = [edge for edge, bit in zip(self.edges, bits) if bit]
+    if len(selected) != self.num:
+      return None
+    neighbors = [[] for _ in range(self.num)]
+    for fr, to in selected:
+      neighbors[fr].append(to)
+      neighbors[to].append(fr)
+    if any(len(n) != 2 for n in neighbors):
+      return None
+\end{pycode}
+\begin{itemize}
+\item Line~64 selects the edges whose bit is 1. The list \PY{bits} has one
+  entry per edge, in the order of \PY{self.edges}, which is the order of
+  the qubits of the edge register.
+\item Lines~65 and~66 reject a subset whose size is not $n$, which is a
+  necessary condition for (a), as shown above.
+\item Lines~67 to~70 build, for every vertex, the list of its neighbors
+  along selected edges.
+\item Lines~71 and~72 reject the subset if any vertex does not have exactly
+  two neighbors. After this, (a) holds.
+\end{itemize}
+The second piece checks (b) by walking:
+\begin{pycode}
+    # Walk along the cycle that contains vertex 0. It has to visit all
+    # vertices before it returns to 0.
+    path = [0]
+    prev, cur = 0, neighbors[0][0]
+    while cur != 0:
+      path.append(cur)
+      a, b = neighbors[cur]
+      prev, cur = cur, (a if b == prev else b)
+    return path if len(path) == self.num else None
+\end{pycode}
+\begin{itemize}
+\item Line~76 starts the list of visited vertices at vertex~0. Line~77
+  sets \PY{cur} to the first neighbor of vertex~0, and \PY{prev} remembers
+  where we came from.
+\item The loop of lines~78 to~81 runs until the walk is back at vertex~0.
+  It appends the current vertex, reads its two neighbors \PY{a} and
+  \PY{b}, and moves on to the neighbor that is not \PY{prev}. If \PY{b} is
+  where we came from, we go to \PY{a}, and otherwise to \PY{b}. This is
+  unambiguous, because the two neighbors of a vertex are different vertices
+  in a simple graph, and one of them is \PY{prev}.
+\item Under (a), the walk always returns to vertex~0, so the loop ends.
+\item Line~82 returns the path if it contains all $n$ vertices. If the walk
+  returned to~0 earlier, the selected edges consist of more than one cycle
+  and the function returns \PY{None}.
+\end{itemize}
+The vertices in the returned list are the vertices of the cycle, starting at
+vertex~0. The cycle can be traversed in two directions. The function takes
+the direction in which the first neighbor of vertex~0 comes first in the
+list of selected edges. This is why the same subset can print as
+$0 \to 1 \to 2 \to 3$ or as $0 \to 3 \to 2 \to 1$, depending on the order of
+the edges. We see the walk for the subset $\ket{1111}$ of \emph{rect}:
+\begin{pycode}
+>>> rect = hc.Graph(4, True, 'rect', [(0, 1), (1, 2), (2, 3), (3, 0)])
+>>> bits = [1, 1, 1, 1]
+>>> nb = [[] for _ in range(4)]
+>>> for fr, to in [ed for ed, b in zip(rect.edges, bits) if b]:
+...   nb[fr].append(to)
+...   nb[to].append(fr)
+>>> nb
+[[1, 3], [0, 2], [1, 3], [2, 0]]
+>>> path, prev, cur = [0], 0, nb[0][0]
+>>> while cur != 0:
+...   path.append(cur)
+...   a, b = nb[cur]
+...   print('at', cur, 'neighbors', (a, b), 'came from', prev)
+...   prev, cur = cur, (a if b == prev else b)
+at 1 neighbors (0, 2) came from 0
+at 2 neighbors (1, 3) came from 1
+at 3 neighbors (2, 0) came from 2
+>>> path
+[0, 1, 2, 3]
+>>> rect.cycle(bits)
+[0, 1, 2, 3]
+\end{pycode}
+(The loop is a copy of lines~78 to~81 with a \PY{print} added.)
+
+\subsection{Finding all solutions classically}
+
+The function \PY{find_solutions} calls \PY{Graph.cycle} for each of the
+$2^m$ subsets and returns the subsets for which it does not return
+\PY{None}, as numbers. Every returned path contains vertex~0, so it is a
+non-empty list and counts as true:
+\begin{pycode}
+def find_solutions(g: Graph) -> List[int]:
+  """Classically find all Hamiltonian cycles, as edge subsets (numbers)."""
+
+  nbits = len(g.edges)
+  return [val for val in range(2**nbits)
+          if g.cycle(helper.val2bits(val, nbits))]
+\end{pycode}
+The program needs this list for three purposes. It gives $M$, which fixes
+the number of iterations. It tests the quantum result. And it tests that the
+flag \PY{expected} of each graph is correct. This classical enumeration is
+not how a real application would find the answer: it already solves the
+problem by brute force and is $2^m$ times the cost of one test. For the
+graphs of this chapter, it runs instantly. For the six graphs with a cycle:
+\begin{pycode}
+>>> graphs = []
+>>> orig_build = hc.build_circuit
+>>> hc.build_circuit = graphs.append
+>>> hc.main(['prog'])
+Quantum Hamiltonian Cycle Finder
+>>> hc.build_circuit = orig_build
+>>> len(graphs)
+16
+>>> for g in graphs:
+...   sols = hc.find_solutions(g)
+...   if sols:
+...     print(f'{g.desc:12}', sols, [helper.val2bits(s, len(g.edges)) for s in sols])
+triangle     [7] [[1, 1, 1]]
+rect         [15] [[1, 1, 1, 1]]
+rect+diag    [30] [[1, 1, 1, 1, 0]]
+complete-4   [23, 43, 60] [[0, 1, 0, 1, 1, 1], [1, 0, 1, 0, 1, 1], [1, 1, 1, 1, 0, 0]]
+loop-5       [31] [[1, 1, 1, 1, 1]]
+loop-5+diag  [55] [[1, 1, 0, 1, 1, 1]]
+\end{pycode}
+(Here we replace \PY{build_circuit} by a function that collects its
+argument, so that \PY{hc.main} hands us the 16 graph objects without running
+a quantum circuit.) The graph \emph{complete-4} has three solutions: its
+three Hamiltonian cycles $0\to1\to2\to3\to0$, $0\to1\to3\to2\to0$, and
+$0\to2\to1\to3\to0$ use different edges. Each of the other five graphs has exactly one solution. For the triangle,
+\emph{rect}, and \emph{loop-5}, the graph is itself the cycle. In
+\emph{rect+diag}, the vertices~1 and~3 have degree~2, so their four edges
+are forced. In \emph{loop-5+diag}, the vertices~1, 3, and~4 have degree~2,
+which forces all five edges of the outer cycle.
+
+%=================================================================
+\section{The Degree Check}
+\label{sec:degree}
+
+\subsection{The goal}
+
+The oracle has to recognize subsets that satisfy condition (a): every
+vertex has exactly two selected edges. For each vertex $v$, the circuit sets
+the work qubit \PY{deg[v]} to $\one$ if exactly two of the edges of $v$ are
+selected, and leaves it at $\zero$ otherwise. This is a computation on
+basis states. Because gates are linear, the circuit then works on all
+subsets of a superposition at the same time, and each term of the
+superposition gets its own \PY{deg} values.
+
+Counting the selected edges would need an extra counter register and an
+adder circuit. The program avoids this and uses only multi-controlled $X$
+gates.
+
+\subsection{An OR over pairs}
+
+Let vertex $v$ have the incident edges $e_{j_1}, \ldots, e_{j_d}$. Exactly
+two of them are selected if and only if
+\begin{quote}
+for some pair $(i, j)$ of incident edges, the edges $e_i$ and $e_j$ are
+selected, and all other incident edges of $v$ are not selected.
+\end{quote}
+For each pair, we use one multi-controlled $X$ gate with the following
+controls and with \PY{deg[v]} as its target:
+\begin{itemize}
+\item the qubits of $e_i$ and $e_j$, which fire on $\one$, and
+\item the qubits of all other incident edges of $v$, which fire on
+  $\zero$ (controlled-by-0 controls).
+\end{itemize}
+The gate flips \PY{deg[v]} exactly if the pair matches. If several gates
+could fire for the same input, \PY{deg[v]} would be flipped several times,
+and flipping twice restores $\zero$. So the circuit computes the \emph{XOR}
+of the matches and not their \emph{OR}. The two agree if \emph{at most one
+pair matches for every input}.
+
+This is true, and the comment at the top of the program states it without
+proof. A pair $(i,j)$ matches if and only if the set of selected edges
+among the incident edges of $v$ is exactly $\{i, j\}$. A set cannot be equal
+to two different pairs. Therefore two different pairs can never match at the
+same time. In particular, if three or more incident edges are selected, no
+pair matches, because every pair requires that the third selected edge is
+off. \tabref{tab:pairs} shows all eight selections for vertex~0 of
+\emph{rect+diag}. This vertex has the incident edges $e_0 = (0,1)$,
+$e_3 = (3,0)$, and $e_4 = (0,2)$, so it has $\binom{3}{2} = 3$ pairs. The
+last column was read from the simulated circuit.
+
+\begin{table}[t]
+\centering
+\begin{tabular}{@{}cccc@{}}
+\toprule
+$e_0\ e_3\ e_4$ & selected & matching pair & \PY{deg[0]} \\
+\midrule
+0\ 0\ 0 & 0 & none & 0 \\
+0\ 0\ 1 & 1 & none & 0 \\
+0\ 1\ 0 & 1 & none & 0 \\
+0\ 1\ 1 & 2 & $(3,4)$ & 1 \\
+1\ 0\ 0 & 1 & none & 0 \\
+1\ 0\ 1 & 2 & $(0,4)$ & 1 \\
+1\ 1\ 0 & 2 & $(0,3)$ & 1 \\
+1\ 1\ 1 & 3 & none & 0 \\
+\bottomrule
+\end{tabular}
+\caption{Pair matches for vertex~0 of \emph{rect+diag}. The column
+``selected'' counts the selected incident edges. The vertex flag \PY{deg[0]}
+is $1$ exactly if two edges are selected, and in these cases exactly one
+pair matches.}
+\label{tab:pairs}
+\end{table}
+
+A vertex of degree less than two has no pair, hence no gate, and its
+\PY{deg} qubit always stays $\zero$. This is correct: such a vertex cannot
+be on a cycle.
+
+\subsection{The code}
+
+The function \PY{check_degrees} writes the gates for all vertices. It
+does not create the registers. They are passed as arguments.
+\begin{pycode}
+def check_degrees(qc: circuit.qc, g: Graph, e, deg, aux):
+  """Flip deg[v] if exactly two of the edges of vertex v are selected."""
+
+  for v in range(g.num):
+    inc = g.incident(v)
+    for i, j in itertools.combinations(inc, 2):
+      # Control by |1> for edges i and j, and by |0> for all other edges.
+      ctl = [e[k] if k in (i, j) else [e[k]] for k in inc]
+      qc.multi_control(ctl, deg[v], aux, ops.PauliX(), f'degree({v})')
+\end{pycode}
+The list \PY{ctl} contains one control for each incident edge $k$ of $v$.
+The control is \PY{e[k]}, an integer, for the two edges of the pair, and the
+one-element list \PY{[e[k]]} for each other incident edge. This is the
+syntax qcc uses for a controlled-by-0 control. The following session shows
+the lists for vertex~0 of \emph{rect+diag}. The edge register starts at
+qubit~0, so the qubit numbers equal the edge numbers here:
+\begin{pycode}
+>>> rd = hc.Graph(4, True, 'rect+diag', [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)])
+>>> inc = rd.incident(0)
+>>> inc
+[0, 3, 4]
+>>> import itertools
+>>> for i, j in itertools.combinations(inc, 2):
+...   print((i, j), [k if k in (i, j) else [k] for k in inc])
+(0, 3) [0, 3, [4]]
+(0, 4) [0, [3], 4]
+(3, 4) [[0], 3, 4]
+\end{pycode}
+The first line reads: flip \PY{deg[0]} if the edges 0 and 3 are selected
+and edge~4 is not. The gate \PY{multi_control} is explained next.
+
+\subsection{Multi-controlled gates}
+\label{sec:multi-control}
+
+qcc applies gates with at most one control directly to the state vector.
+A gate with more controls has to be assembled from smaller gates. The method
+\PY{multi_control(ctl, idx1, aux, gate, desc)} of \PY{circuit.qc} does that
+for a gate on the target qubit \PY{idx1} with the controls \PY{ctl}
+(integers or one-element lists) and the scratch qubits \PY{aux}. The code
+that follows the argument checks is:
+\begin{pycode}
+      if not ctl:
+        self.apply1(gate, idx1, desc)
+        return
+      if isinstance(ctl, state.Reg):
+        ctl = ctl[:]
+      if len(ctl) == 1:
+        self.applyc(gate, ctl[0], idx1, desc)
+        return
+      if len(ctl) == 2:
+        self.ccu(ctl[0], ctl[1], idx1, gate, desc)
+        return
+
+      # Compute the predicate.
+      self.ccx(ctl[0], ctl[1], aux[0])
+      aux_idx = 0
+      for i in range(2, len(ctl)):
+        self.ccx(ctl[i], aux[aux_idx], aux[aux_idx + 1])
+        aux_idx = aux_idx + 1
+
+      # Use predicate to single-control qubit at idx1.
+      self.applyc(gate, aux[aux_idx], idx1, desc)
+
+      # Uncompute predicate.
+      aux_idx = aux_idx - 1
+      for i in range(len(ctl) - 1, 1, -1):
+        self.ccx(ctl[i], aux[aux_idx], aux[aux_idx + 1])
+        aux_idx = aux_idx - 1
+      self.ccx(ctl[0], ctl[1], aux[0])
+\end{pycode}
+There are four cases.
+\begin{itemize}
+\item No control: apply the gate to the target. One control: a controlled
+  gate (\PY{applyc}), which for a control-by-0 control applies an $X$ gate
+  before and after.
+\item Two controls: \PY{ccu}, the construction of Sleator and Weinfurter.
+  It uses a gate $V$ with $V^2 = U$, where $U$ is the target gate. For
+  $U = X$, qcc computes $V$ as the matrix square root of $X$
+  \PY{(sqrtm)}. The \PY{ccu} method needs five gates:
+  \begin{align}
+  & \text{controlled-}V(c_0), \quad \CNOT(c_0, c_1), \quad
+  \text{controlled-}V^\dagger(c_1), \nonumber \\
+  & \CNOT(c_0, c_1), \quad \text{controlled-}V(c_1),
+  \label{eq:toffoli5}
+  \end{align}
+  all on the same target. This sequence is a Toffoli gate for $U = X$.
+  Both controls can be controlled-by-0: the method applies an $X$ gate on
+  such a control before the five gates and again after them, so each such
+  control adds two $X$ gates.
+\item Three or more controls: the code in the listing. Lines~421 to~425
+  compute the AND of all controls step by step into the scratch qubits,
+  \PY{aux[0]} $= c_0 \wedge c_1$, \PY{aux[1]} $= c_2 \wedge$ \PY{aux[0]}, and
+  so on, with one Toffoli gate each. Then the gate is applied to the target,
+  controlled by the last scratch qubit alone. Finally lines~430 to~435 run
+  the same Toffoli gates in reverse order and return all scratch qubits to
+  $\zero$.
+\end{itemize}
+\figref{fig:mcx} shows the third case for three controls, with the
+qubits of the oracle of the triangle. The scratch qubits have to be $\zero$
+at the beginning. They are $\zero$ again at the end, for every input
+state, which is why every multi-controlled gate of the program can use the
+same \PY{aux} register. With $k$ controls, the chain needs $k-1$ scratch
+qubits, which is the assertion \PY{len(aux) >= len(ctl)-1} at the top of
+the method.
+
+\begin{figure}[t]
+\centering
+\begin{qcc}
+\lstick{$d_0$} & \ctrl{3} & \qw & \qw & \qw & \ctrl{3} & \qw \\
+\lstick{$d_1$} & \ctrl{2} & \qw & \qw & \qw & \ctrl{2} & \qw \\
+\lstick{$d_2$} & \qw & \ctrl{2} & \qw & \ctrl{2} & \qw & \qw \\
+\lstick{$a_0 = \zero$} & \targ{} & \ctrl{1} & \qw & \ctrl{1} & \targ{} & \qw \\
+\lstick{$a_1 = \zero$} & \qw & \targ{} & \ctrl{1} & \targ{} & \qw & \qw \\
+\lstick{$\mathit{chk}$} & \qw & \qw & \targ{} & \qw & \qw & \qw
+\end{qcc}
+\caption{A gate with three controls $d_0, d_1, d_2$ and target \PY{chk},
+built from Toffoli gates and a \CNOT\ gate with the scratch qubits
+$a_0, a_1$. This is the oracle of the triangle.}
+\label{fig:mcx}
+\end{figure}
+
+\subsection{Gate counts}
+\label{sec:gatecounts}
+
+A Toffoli gate takes five gates in the IR of qcc, the five of
+\equref{eq:toffoli5}. With $k \ge 3$ controls, the chain uses $2(k-1)$
+Toffoli gates and one controlled gate, so
+\begin{equation}
+\mathrm{gates}(C^kX) = 10(k-1) + 1 = 10k - 9 \qquad (k \ge 3).
+\label{eq:mcxgates}
+\end{equation}
+Two controls take 5 gates and one control takes 1 gate. A controlled-by-0
+control adds two $X$ gates for every use. In the chain with $k \ge 3$,
+every control is used twice (once to compute and once to uncompute), so
+each of them adds 4 gates. A pair gate of a vertex of degree $d$ has two
+controls on $\one$ and $d - 2$ controls on $\zero$, which gives
+\begin{equation}
+\mathrm{gates}(\text{pair}, d) =
+\begin{cases} 5 & d = 2, \\ (10d - 9) + 4(d-2) = 14d - 17 & d \ge 3. \end{cases}
+\label{eq:pairgates}
+\end{equation}
+A vertex of degree $d$ has $\binom{d}{2}$ pair gates. The degree check of
+the whole graph has the following number of gates, where $d_v$ is the
+degree of $v$:
+\begin{equation}
+G_{\mathrm{check}} = \sum_v \binom{d_v}{2}\, \mathrm{gates}(\text{pair}, d_v).
+\label{eq:gcheck}
+\end{equation}
+We compare the formulas with the number of gates that qcc records for the
+degree check. A circuit created with \PY{eager=False} only records its
+gates in the list \PY{ir} and does not run them. The count of the recorded
+gates is \PY{ir.ngates}:
+\begin{pycode}
+>>> def pair_gates(d):
+...   return 0 if d < 2 else 5 if d == 2 else 14 * d - 17
+>>> def check_formula(g):
+...   return sum(d * (d - 1) // 2 * pair_gates(d)
+...              for d in (len(g.incident(v)) for v in range(g.num)))
+>>> def check_measured(g):
+...   qc = circuit.qc('count', eager=False)
+...   e = qc.reg(len(g.edges), 0)
+...   deg = qc.reg(g.num, 0)
+...   aux = qc.reg(max(len(g.edges), g.num), 0)
+...   hc.check_degrees(qc, g, e, deg, aux)
+...   return qc.ir.ngates
+>>> [(g.desc, check_measured(g), check_formula(g)) for g in graphs[:6]]
+[('triangle', 15, 15), ('rect', 20, 20), ('rect+diag', 160, 160), ('complete-4', 300, 300), ('loop-5', 25, 25), ('loop-5+diag', 165, 165)]
+>>> all(check_measured(g) == check_formula(g) for g in graphs)
+True
+\end{pycode}
+The numbers agree for all 16 graphs. The degree check of \emph{two lines}, which has no vertex with two
+edges, is empty: it contains no gates at all. \secref{sec:results} lists the counts for the oracle and diffuser too.
+
+\subsection{The triangle, in full}
+
+We run the degree check on all eight subsets of the triangle. Vertex~0 has
+the edges $e_0 = (0,1)$ and $e_2 = (2,0)$, vertex~1 has $e_0$ and $e_1$,
+and vertex~2 has $e_1$ and $e_2$. Every vertex has degree~2, so there is one
+pair gate per vertex, and each pair gate is a Toffoli gate:
+\begin{align*}
+\mathit{deg}_0 &\mathrel{\oplus}= e_0 \wedge e_2, &
+\mathit{deg}_1 &\mathrel{\oplus}= e_0 \wedge e_1, &
+\mathit{deg}_2 &\mathrel{\oplus}= e_1 \wedge e_2.
+\end{align*}
+\figref{fig:triangle-check} draws the three gates. The degree check has
+$3 \times 5 = 15$ gates. \tabref{tab:truth} shows the result for all eight
+subsets, produced by running the circuit. The degrees in the table are
+counted classically, and the last column is the content of the \PY{deg}
+register after the circuit. The two agree: a qubit is $\one$ if and only
+if the degree is~2. Only the subset $\ket{111}$ has $\ket{111}$ in the
+\PY{deg} register. The \PY{aux} qubits were checked as well, and they are
+$\zero$ in all eight runs.
+
+\begin{figure}[t]
+\centering
+\begin{qcc}
+\lstick{$e_0$} & \ctrl{3} & \ctrl{4} & \qw \\
+\lstick{$e_1$} & \qw & \ctrl{3} & \ctrl{4} \\
+\lstick{$e_2$} & \ctrl{1} & \qw & \ctrl{3} \\
+\lstick{$d_0 = \zero$} & \targ{} & \qw & \qw \\
+\lstick{$d_1 = \zero$} & \qw & \targ{} & \qw \\
+\lstick{$d_2 = \zero$} & \qw & \qw & \targ{}
+\end{qcc}
+\caption{The degree check of the triangle: three Toffoli gates.}
+\label{fig:triangle-check}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\begin{tabular}{@{}ccc@{}}
+\toprule
+Edge subset & degrees of $v_0, v_1, v_2$ & \PY{deg} register \\
+\midrule
+$\ket{000}$ & 0, 0, 0 & $\ket{000}$ \\
+$\ket{001}$ & 1, 0, 1 & $\ket{000}$ \\
+$\ket{010}$ & 0, 1, 1 & $\ket{000}$ \\
+$\ket{011}$ & 1, 1, 2 & $\ket{001}$ \\
+$\ket{100}$ & 1, 1, 0 & $\ket{000}$ \\
+$\ket{101}$ & 2, 1, 1 & $\ket{100}$ \\
+$\ket{110}$ & 1, 2, 1 & $\ket{010}$ \\
+$\ket{111}$ & 2, 2, 2 & $\ket{111}$ \\
+\bottomrule
+\end{tabular}
+\caption{The degree check on all subsets of the triangle.}
+\label{tab:truth}
+\end{table}
+
+The next listing is a degree-3 example from the same graph family. For
+\emph{rect+diag}, vertex~0 has three incident edges and uses the three pair
+gates of \tabref{tab:pairs}. Each of them has three controls, so by
+\equref{eq:pairgates} it has $14 \cdot 3 - 17 = 25$ gates. We list the gates that
+the program records for the first of them, the pair $(0,3)$ with
+controls \PY{[0, 3, [4]]}, in the IR notation of qcc. A line that starts with
+\PY{|--} opens a group of gates. The first number in the parentheses of a
+controlled gate is the control, the second one the target:
+\begin{pycode}
+>>> sc = circuit.qc('one pair', eager=False)
+>>> e = sc.reg(5, 0)
+>>> deg = sc.reg(4, 0)
+>>> aux = sc.reg(5, 0)
+>>> sc.multi_control([e[0], e[3], [e[4]]], deg[0], aux, ops.PauliX(), 'degree(0)')
+>>> print(sc.ir)
+  |-- multi-X([0, 3, [4]], 5) # degree(0)) ---
+    |-- CCX\ccx(0,3,9) ---
+    X^{1/2}(0, 9)
+    cx(0, 3)
+    X^t(3, 9)
+    cx(0, 3)
+    X^{1/2}(3, 9)
+    |-- CCX\ccx([4],9,10) ---
+    x(4)
+    X^{1/2}(4, 10)
+    cx(4, 9)
+    X^t(9, 10)
+    cx(4, 9)
+    X^{1/2}(9, 10)
+    x(4)
+  degree(0)(10, 5)
+    |-- CCX\ccx([4],9,10) ---
+    x(4)
+    X^{1/2}(4, 10)
+    cx(4, 9)
+    X^t(9, 10)
+    cx(4, 9)
+    X^{1/2}(9, 10)
+    x(4)
+    |-- CCX\ccx(0,3,9) ---
+    X^{1/2}(0, 9)
+    cx(0, 3)
+    X^t(3, 9)
+    cx(0, 3)
+    X^{1/2}(3, 9)
+>>> sc.ir.ngates
+25
+\end{pycode}
+The qubit numbers are $e_0, \ldots, e_4 = 0, \ldots, 4$, then $\mathit{deg}_0
+= 5$, and the scratch qubits start at 9. The listing shows the X gates on the
+control-by-0 qubit~4 around both uses of the AND step. The names \PY{cx},
+\PY{X\^{}\{1/2\}} and \PY{X\^{}t} stand for the \CNOT\ gate, the controlled
+$\sqrt{X}$, and its adjoint.
+
+%=================================================================
+\section{The Oracle and the Grover Iteration}
+\label{sec:oracle}
+
+\subsection{Compute, mark, uncompute}
+
+With the degree check, the oracle is a three-step circuit:
+\begin{enumerate}
+\item \emph{Compute.} Run the degree check. Now \PY{deg[v]} is $\one$ for
+  every vertex with exactly two selected edges.
+\item \emph{Mark.} Apply a $C^nX$ gate with the $n$ qubits \PY{deg[v]} as
+  controls and \PY{chk}, which is in $\ket{-}$, as target. By
+  \equref{eq:kickback}, this multiplies a basis state by $-1$ if and only if
+  all \PY{deg} qubits are $\one$. This is the case if and only if (a)
+  holds.
+\item \emph{Uncompute.} Run the degree check backwards. It resets
+  every \PY{deg[v]} to $\zero$.
+\end{enumerate}
+Let $S$ be a basis state of the edge register. The oracle $O$ of the
+program then acts as follows, where the other registers are in $\ket{0}$
+(for \PY{deg} and \PY{aux}) and $\ket{-}$ (for \PY{chk}) at the start and
+at the end:
+\begin{align*}
+\ket{S}\ket{0}_{\mathit{deg}}\ket{-}
+&\xrightarrow{\ \text{compute}\ }
+\ket{S}\ket{d(S)}\ket{-} \\
+&\xrightarrow{\ \text{mark}\ }
+(-1)^{[d(S) = 1\ldots 1]}\ket{S}\ket{d(S)}\ket{-} \\
+&\xrightarrow{\ \text{uncompute}\ }
+(-1)^{[d(S) = 1\ldots 1]}\ket{S}\ket{0}_{\mathit{deg}}\ket{-}.
+\end{align*}
+Here $d(S)$ is the bit string of the vertex flags, and $[\,\cdot\,]$ is 1 if
+the condition holds and 0 otherwise. The sign is $-1$ exactly for the
+subsets that satisfy (a). By the claim of \secref{sec:classical}, these are
+exactly the Hamiltonian cycles of a graph with fewer than six vertices. So
+this is the oracle of \secref{sec:grover}, and the registers \PY{deg},
+\PY{aux}, and \PY{chk} are left as they were. We verify this on all 16
+graphs in \secref{sec:results}.
+
+\subsection{Why we uncompute}
+
+If we skipped the third step, the state would be
+$\sum_S \alpha_S (\pm)\ket{S}\ket{d(S)}$, and the \PY{deg} register would
+differ for different $S$. The next step of Grover's algorithm, the
+diffuser, combines the amplitudes of different $S$. It can only do so if
+these terms agree in all qubits except the edge register. With the
+\PY{deg} register entangled to $S$, the terms do not combine, and the
+amplification fails. Uncomputing makes the \PY{deg} register $\ket{0}$
+again for every $S$. It also costs gates (about as many as the computation),
+which is the price of keeping the interference intact.
+
+\subsection{The code of the compute and uncompute steps}
+
+In the program, the compute step is recorded once, together with its inverse.
+The relevant part of \PY{build_circuit} is:
+\begin{pycode}
+  # The degree checks compute deg, the inverse uncomputes it.
+  sc = qc.sub()
+  check_degrees(sc, g, e, deg, aux)
+  sc_inv = sc.inverse()
+
+  qc.h(e)
+  for _ in range(iterations):
+    qc.qc(sc)
+    qc.multi_control(deg, chk, aux, ops.PauliX(), 'Oracle')
+    qc.qc(sc_inv)
+    diffuser(qc, e, chk, aux)
+\end{pycode}
+\begin{itemize}
+\item \PY{qc.sub()} creates a new circuit that is not eager. A circuit that
+  is not eager does not change a state vector. It records every gate that
+  is added to it in its IR, a list of gates.
+\item \PY{check_degrees(sc, \ldots)} writes the degree check into this
+  recording. The main circuit \PY{qc} is not touched. The qubit numbers
+  are those of \PY{qc}, because the registers were created there.
+\item \PY{sc.inverse()} returns another non-eager circuit that has the
+  recorded gates in reverse order and replaces each gate by its adjoint. The
+  gates here are \CNOT\ gates, controlled $\sqrt{X}$ gates, and $X$ gates
+  for the controls by 0. Each is replaced by its adjoint, and the name gets
+  a star.
+\item \PY{qc.qc(sc)} applies the recorded gates to the main circuit. The
+  main circuit is eager, so each gate is applied to the state vector
+  at once. It does not record them again.
+\end{itemize}
+This avoids calling \PY{check_degrees} again in each iteration, and it
+guarantees that the uncompute step is exactly the inverse of the compute
+step. We print the first gates of the recording and of its inverse for the
+triangle:
+\begin{pycode}
+>>> qc = circuit.qc('tri', eager=False)
+>>> e = qc.reg(3, 0)
+>>> deg = qc.reg(3, 0)
+>>> chk = qc.reg(1, 0)[0]
+>>> aux = qc.reg(2, 0)
+>>> sc = qc.sub()
+>>> hc.check_degrees(sc, tri, e, deg, aux)
+>>> sc_inv = sc.inverse()
+>>> print(str(sc.ir).split('\n')[:8])
+['  |-- multi-X([0, 2], 3) # degree(0)) ---', '    |-- CCX\\degree(0)(0,2,3) ---', '    X^{1/2}(0, 3)', '    cx(0, 2)', '    X^t(2, 3)', '    cx(0, 2)', '    X^{1/2}(2, 3)', '  |-- multi-X([0, 1], 4) # degree(1)) ---']
+>>> print(str(sc_inv.ir).split('\n')[:8])
+['X^{1/2}*(2, 5)', 'cx*(1, 2)', 'X^t*(2, 5)', 'cx*(1, 2)', 'X^{1/2}*(1, 5)', 'X^{1/2}*(1, 4)', 'cx*(0, 1)', 'X^t*(1, 4)']
+>>> sc.ir.ngates, sc_inv.ir.ngates
+(15, 15)
+\end{pycode}
+The inverse starts with the last gates of the compute step, in reverse
+order, and the names carry the star. The two recordings have the same number
+of gates.
+
+\subsection{The diffuser in the code}
+
+The diffuser applies the operators of \secref{sec:diffuser-derivation} to
+the edge register \PY{reg} with the target \PY{checker}:
+\begin{pycode}
+def diffuser(qc: circuit.qc, reg, checker, aux):
+  """Simple diffuser gate. Input qubits are in a register."""
+
+  qc.h(reg)
+  qc.x(reg)
+  qc.multi_control(reg, checker,
+                   aux, ops.PauliX(), 'Diffuser Gate')
+  qc.x(reg)
+  qc.h(reg)
+\end{pycode}
+The program calls it as \PY{diffuser(qc, e, chk, aux)}. With the notation
+of \equref{eq:diffuser}, the lines mean: \PY{qc.h(reg)} and \PY{qc.x(reg)}
+are the outer $X^{\otimes m} H^{\otimes m}$ on the way in, the
+\PY{multi_control} is the middle $C^mX$, and the last two lines are
+the same gates on the way out. \figref{fig:diffuser} draws it for the
+triangle. The scratch qubits of the $C^3X$ gate are not shown.
+
+\begin{figure}[t]
+\centering
+\begin{qcc}
+\lstick{$e_0$} & \gate{H} & \gate{X} & \ctrl{3} & \gate{X} & \gate{H} & \qw \\
+\lstick{$e_1$} & \gate{H} & \gate{X} & \ctrl{2} & \gate{X} & \gate{H} & \qw \\
+\lstick{$e_2$} & \gate{H} & \gate{X} & \ctrl{1} & \gate{X} & \gate{H} & \qw \\
+\lstick{$\mathit{chk} = \ket{-}$} & \qw & \qw & \targ{} & \qw & \qw & \qw
+\end{qcc}
+\caption{The diffuser for three edge qubits. The state of \PY{chk} stays
+$\ket{-}$. The result is $I - 2\kouters{s}$.}
+\label{fig:diffuser}
+\end{figure}
+
+\subsection{One Grover iteration and the whole circuit}
+
+\figref{fig:grover} shows the whole circuit of the program at the level
+of blocks. The rows are the four registers. \PY{chk} is prepared in
+$\ket{-}$ once. The block in the middle is repeated $k$ times.
+
+\begin{figure}[t]
+\centering
+\begin{qcc}
+\lstick{$e$} & \gate{H^{\otimes m}} & \qw & \gate[3]{\text{check}} & \qw & \gate[3]{\text{check}^{-1}} & \gate[4]{\text{diffuser}} & \qw \\
+\lstick{$\mathit{deg}$} & \qw & \qw & & \ctrl{2} & & & \qw \\
+\lstick{$\mathit{aux}$} & \qw & \qw & & \qw & & & \qw \\
+\lstick{$\mathit{chk}$} & \gate{X} & \gate{H} & \qw & \targ{} & \qw & & \qw
+\end{qcc}
+\caption{One Grover iteration of the program, drawn with blocks. All registers start in
+$\zero$. The gates $X$ and $H$ prepare \PY{chk} in $\ket{-}$, and
+$H^{\otimes m}$ prepares the uniform state. The four columns from ``check''
+to ``diffuser'' repeat $k$ times. The oracle consists of the first three of
+them: ``check'', the multi-controlled $X$ gate from \PY{deg} to \PY{chk},
+and ``check$^{-1}$''. The scratch register \PY{aux} is used inside
+the blocks.}
+\label{fig:grover}
+\end{figure}
+
+The sequence for $k$ iterations is the loop of \PY{build_circuit}:
+\begin{pycode}
+  qc.h(e)
+  for _ in range(iterations):
+    qc.qc(sc)
+    qc.multi_control(deg, chk, aux, ops.PauliX(), 'Oracle')
+    qc.qc(sc_inv)
+    diffuser(qc, e, chk, aux)
+\end{pycode}
+We run the triangle step by step. The helper \PY{edge_state} below extracts the
+amplitudes of the edge register from the full state of 512 amplitudes. When
+the \PY{deg} and \PY{aux} registers are $\zero$ and \PY{chk} is $\ket{-}$, the
+state vector is the tensor product of the edge amplitudes with a vector $r$
+of the other qubits. This vector has the entry $1/\sqrt{2}$ at the position
+of \PY{chk}~$= 0$ and the entry $-1/\sqrt{2}$ at the position of
+\PY{chk}~$= 1$, and is zero elsewhere. The helper takes the inner product of
+each row of the state, one row per edge subset, with $r$. It also returns
+the distance between the full state and the product form. A distance of
+zero means that the other qubits are in the state $\zero\ket{-}\zero$ for
+every term, so that no garbage is left:
+\begin{pycode}
+>>> def edge_state(qc, nedges, naux):
+...   other = qc.nbits - nedges
+...   psi = np.asarray(qc.psi).reshape(2**nedges, 2**other)
+...   ref = np.zeros(2**other)
+...   ref[0] = 1 / math.sqrt(2)               # deg = 0, chk = 0, aux = 0
+...   ref[2**naux] = -1 / math.sqrt(2)        # deg = 0, chk = 1, aux = 0
+...   amp = psi @ ref
+...   return amp.real, np.linalg.norm(psi - np.outer(amp, ref))
+>>> qc = circuit.qc('triangle')
+>>> e = qc.reg(3, 0)
+>>> deg = qc.reg(3, 0)
+>>> chk = qc.reg(1, 0)[0]
+>>> aux = qc.reg(2, 0)
+>>> qc.x(chk)
+>>> qc.h(chk)
+>>> qc.h(e)
+>>> sc = qc.sub()
+>>> hc.check_degrees(sc, tri, e, deg, aux)
+>>> sc_inv = sc.inverse()
+>>> amp, dist = edge_state(qc, 3, 2)
+>>> np.round(amp, 3), dist < 1e-5
+(array([0.354, 0.354, 0.354, 0.354, 0.354, 0.354, 0.354, 0.354]), np.True_)
+\end{pycode}
+The edge register holds the uniform state with the amplitude
+$1/\sqrt{8} = 0.354$ in every entry. Now one iteration: the oracle first,
+then the diffuser. The edge amplitudes are the entries for the subsets
+$\ket{000}, \ket{001}, \ldots, \ket{111}$ in this order:
+\begin{pycode}
+>>> qc.qc(sc)
+>>> qc.multi_control(deg, chk, aux, ops.PauliX(), 'Oracle')
+>>> qc.qc(sc_inv)
+>>> amp, dist = edge_state(qc, 3, 2)
+>>> print('oracle    ', np.round(amp, 3), dist < 1e-5)
+oracle     [ 0.354  0.354  0.354  0.354  0.354  0.354  0.354 -0.354] True
+>>> hc.diffuser(qc, e, chk, aux)
+>>> amp, dist = edge_state(qc, 3, 2)
+>>> print('diffuser  ', np.round(amp, 3), dist < 1e-5)
+diffuser   [-0.177 -0.177 -0.177 -0.177 -0.177 -0.177 -0.177 -0.884] True
+\end{pycode}
+After the oracle, only the amplitude of $\ket{111}$ has changed its sign, from
+$+0.354$ to $-0.354$. The probabilities are still $1/8$ for every subset. The
+distance test confirms that after the oracle, the qubits \PY{deg}, \PY{aux},
+and \PY{chk} have returned to their starting values for every subset. The
+diffuser then reflects all amplitudes about the mean of the amplitudes. The
+mean after the oracle is
+\[
+\bar{a} = \frac{7 \cdot 0.354 - 0.354}{8} = 0.265.
+\]
+By \equref{eq:mean}, the reflection $R$ gives $2\bar{a} - 0.354 = 0.177$ for
+each of the seven unmarked subsets and $2\bar{a} + 0.354 = 0.884$ for
+$\ket{111}$. The diffuser of the program equals $-R$ by
+\equref{eq:diffuser}, so the printed amplitudes are $-0.177$ and
+$-0.884$. The probability of $\ket{111}$ is $0.884^2 = 0.781$ after one
+iteration, compared with $0.125$ at the start.
+
+\tabref{tab:trace} lists the amplitudes after every step for four
+iterations. All seven unmarked subsets have the same amplitude at every
+step, so one column suffices. The last column is the probability of
+$\ket{111}$, the square of the first column. After every oracle and every
+diffuser step, the program output agrees with the formulas:
+the overall sign alternates because of the factor $-1$ of each diffuser, and
+the probabilities are $\sin^2((2k+1)\theta)$ with
+$\theta = \arcsin(1/\sqrt{8}) = 20.7^\circ$. They are $0.125$, $0.781$, $0.945$,
+$0.330$, and $0.012$ for $k = 0, \ldots, 4$. The program stops at $k = 2$.
+
+\begin{table}[t]
+\centering
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+After step & $\ket{111}$ & each other & mean & $P(\ket{111})$ \\
+\midrule
+start & $+0.354$ & $+0.354$ & $+0.354$ & 0.125 \\
+oracle 1 & $-0.354$ & $+0.354$ & $+0.265$ & 0.125 \\
+diffuser 1 & $-0.884$ & $-0.177$ & $-0.265$ & 0.781 \\
+\midrule
+oracle 2 & $+0.884$ & $-0.177$ & $-0.044$ & 0.781 \\
+diffuser 2 & $+0.972$ & $-0.088$ & $+0.044$ & 0.945 \\
+\midrule
+oracle 3 & $-0.972$ & $-0.088$ & $-0.199$ & 0.945 \\
+diffuser 3 & $-0.575$ & $+0.309$ & $+0.199$ & 0.330 \\
+\midrule
+oracle 4 & $+0.575$ & $+0.309$ & $+0.343$ & 0.330 \\
+diffuser 4 & $-0.110$ & $-0.376$ & $-0.343$ & 0.012 \\
+\bottomrule
+\end{tabular}
+\caption{Amplitudes of the edge register of the triangle after every step.
+The row ``oracle $k$'' shows the state after the oracle of iteration $k$,
+and ``diffuser $k$'' the state after iteration $k$. All values come from
+the simulation of the full 9-qubit circuit.}
+\label{tab:trace}
+\end{table}
+
+We repeat the test for four further iterations (iterations 2 to 5), after
+both the oracle and the diffuser step, with the same helper. The largest distance
+between the state and the product form is below the single-precision rounding
+level of the simulator:
+\begin{pycode}
+>>> dists = []
+>>> for k in range(4):
+...   qc.qc(sc)
+...   qc.multi_control(deg, chk, aux, ops.PauliX(), 'Oracle')
+...   qc.qc(sc_inv)
+...   dists.append(edge_state(qc, 3, 2)[1])
+...   hc.diffuser(qc, e, chk, aux)
+...   dists.append(edge_state(qc, 3, 2)[1])
+>>> len(dists), max(dists) < 1e-5
+(8, np.True_)
+\end{pycode}
+(The session continued from the first iteration, so this makes iterations 2
+to 5.) The qubits \PY{deg}, \PY{aux}, and \PY{chk} return to $\zero\ket{-}\zero$ at
+every step. This is what the uncomputation achieves.
+
+%=================================================================
+\section{Reading the Answer}
+\label{sec:answer}
+
+\subsection{The marginal over the other qubits}
+
+After the last iteration, the state has $m + n + \max(m,n)$ qubits. The
+answer is the content of the first $m$ of them. The simulator knows all
+amplitudes, so the program computes the probability of every subset $S$ as
+the sum of the probabilities of all basis states that have $S$ in the edge
+register. The other qubits can have any value in this sum. Because the edge
+register holds the first qubits, the state vector is arranged as $2^m$
+blocks, one per subset, with $2^{n + \max(m,n)}$ amplitudes each. We reshape
+it into a table with $2^m$ rows and take the squared magnitudes of the
+entries and the sum over each row:
+\begin{pycode}
+  # The probability of an edge subset is the sum over all states of the
+  # other qubits. The edge register holds the first qubits.
+  probs = (np.abs(np.asarray(qc.psi)) ** 2).reshape(2**nedges, -1).sum(axis=1)
+  best = int(np.argmax(probs))
+  cycle = g.cycle(helper.val2bits(best, nedges))
+\end{pycode}
+The method \PY{np.argmax} returns the first subset with the largest
+probability, and \PY{g.cycle} converts it to a vertex list, or to
+\PY{None} if the subset is not a Hamiltonian cycle. After the uncomputation,
+the other qubits are in the state $\zero\ket{-}\zero$ in all terms of the
+state, so the sum over them changes nothing but the normalization:
+\PY{probs[S]} is the squared magnitude of the amplitude of the subset.
+A quantum computer cannot read the state vector. It can only measure the
+edge register and return one subset $S$. It would then check $S$ with
+\PY{Graph.cycle}, which is fast, and repeat the whole computation if the
+check fails. With the success probability $P$, the expected number of runs
+is $1/P$. This is why a probability above $0.9$ is enough.
+
+Here is the whole probability table for the triangle after $k = 2$ iterations.
+We use the same circuit pieces as before, in a function that returns the
+table of subset probabilities:
+\begin{pycode}
+>>> def probabilities(g, k):
+...   m = len(g.edges)
+...   qc = circuit.qc('probabilities')
+...   e = qc.reg(m, 0)
+...   deg = qc.reg(g.num, 0)
+...   chk = qc.reg(1, 0)[0]
+...   aux = qc.reg(max(m, g.num) - 1, 0)
+...   qc.x(chk)
+...   qc.h(chk)
+...   sc = qc.sub()
+...   hc.check_degrees(sc, g, e, deg, aux)
+...   sc_inv = sc.inverse()
+...   qc.h(e)
+...   for _ in range(k):
+...     qc.qc(sc)
+...     qc.multi_control(deg, chk, aux, ops.PauliX(), 'Oracle')
+...     qc.qc(sc_inv)
+...     hc.diffuser(qc, e, chk, aux)
+...   return (np.abs(np.asarray(qc.psi)) ** 2).reshape(2**m, -1).sum(axis=1)
+>>> probs = probabilities(tri, 2)
+>>> np.round(probs, 4)
+array([0.0078, 0.0078, 0.0078, 0.0078, 0.0078, 0.0078, 0.0078, 0.9453],
+      dtype=float32)
+>>> probs.sum(), int(np.argmax(probs))
+(np.float32(0.9999998), 7)
+\end{pycode}
+The subset $\ket{111}$ has the probability $0.9453$. Each of the other seven
+subsets has $0.0078$, and the eight probabilities add up to one.
+
+\subsection{Several solutions}
+\label{sec:several}
+
+The complete graph on four vertices has $M = 3$ solutions and $N = 64$
+subsets. The oracle marks all three, and the Grover iteration treats them
+alike, so each gets about a third of the total probability:
+\begin{pycode}
+>>> k4 = graphs[3]
+>>> k4.desc, k4.edges
+('complete-4', [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)])
+>>> sols = hc.find_solutions(k4)
+>>> p4 = probabilities(k4, 3)
+>>> sols, np.round(p4[sols], 5), round(float(p4[sols].sum()), 4)
+([23, 43, 60], array([0.33271, 0.33271, 0.33271], dtype=float32), 0.9981)
+>>> int(np.argmax(p4)), [k4.cycle(helper.val2bits(s, 6)) for s in sols]
+(23, [[0, 3, 1, 2], [0, 1, 3, 2], [0, 1, 2, 3]])
+\end{pycode}
+The three probabilities agree to about $10^{-6}$. Their differences are
+rounding errors of the single-precision arithmetic, and \PY{np.argmax}
+returns whichever happens to be largest. Therefore the cycle that the
+program prints for \emph{complete-4} is not determined by the algorithm. A
+different library or machine can print another one of the three, or the
+same cycle in the other direction, because the direction in which
+\PY{Graph.cycle} lists a cycle depends on the order of the edges. All
+three answers are correct. This is also why the check in the program
+compares the \emph{set} of all subsets with a probability within $10^{-5}$ of
+the maximum with the list of solutions, and does not compare one subset.
+
+\subsection{Graphs without a cycle}
+
+If $M = 0$, the oracle marks no subset: the condition (a) never holds. Then
+$O$ acts on the register as the identity. Each Grover iteration is the
+diffuser alone, which maps the uniform state to its negative:
+\[
+D\ket{s} = (I - 2\kouters{s})\ket{s} = \ket{s} - 2\ket{s} = -\ket{s}.
+\]
+After $k$ iterations the state is $(-1)^k\ket{s}$. The probabilities are
+those of the start, $1/2^m$ for every subset, and a measurement would give
+a random subset. In the formula of \secref{sec:grover}, $M = 0$ means
+$\theta = 0$ and $P(k) = 0$ for all $k$. The comment in the program says
+that ``the state does not change''. This holds up to the global sign
+$(-1)^k$, which is not observable.
+
+The number of iterations for a graph without a solution is arbitrary, since
+no number helps. The program uses the value for $M = 1$, through
+\PY{max(len(solutions), 1)}, which avoids a division by zero. For the graph
+\emph{line} the program runs $\lfloor\frac{\pi}{4}\sqrt{8}\rfloor = 2$
+iterations. The probabilities should be uniform, which the program checks
+with
+\begin{textcode}
+assert np.allclose(probs, 1 / 2**nedges), 'Oracle marked a non-solution.'
+\end{textcode}
+This is a useful test: if the oracle wrongly marked a subset, its
+probability would have grown. The test is available only in the simulator.
+A real quantum computer returns a random subset, which fails the classical
+check, and the user can only conclude after many failed runs that a cycle
+probably does not exist. A quantum search cannot prove that there is no
+solution.
+\begin{pycode}
+>>> pl = probabilities(graphs[6], 2)
+>>> graphs[6].desc, np.allclose(pl, 1 / 2**3), np.round(pl, 4)
+('line', True, array([0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125],
+      dtype=float32))
+\end{pycode}
+
+\subsection{The checks in the program}
+
+The program ends with these checks. The assertions for a graph with
+solutions follow the printed line, except the first one, which comes before
+it:
+\begin{pycode}
+  if not solutions:
+    # The oracle marks no state, and the edge subsets stay equally likely.
+    # The most likely one is not a cycle, which is the answer.
+    assert cycle is None, 'Found a cycle in a graph without one.'
+    assert np.allclose(probs, 1 / 2**nedges), 'Oracle marked a non-solution.'
+    print('  No Hamiltonian cycle (correct)')
+    return
+
+  # The solutions have the same probability, and all of them have to be the
+  # most likely states. With the best number of iterations, the search finds
+  # one of them with a probability of more than 0.9 for these graphs.
+  assert cycle is not None, 'Most likely state is not a Hamiltonian cycle.'
+  likely = [val for val in range(2**nedges) if probs[val] > probs.max() - 1e-5]
+  prob = float(np.sum(probs[solutions]))
+  print(f'  Hamiltonian cycle: {cycle + [cycle[0]]}, {iterations} '
+        f'iterations, probability of the {len(solutions)} solution(s): '
+        f'{prob:.3f} (correct)')
+  assert likely == solutions, 'Not all solutions are the most likely states.'
+  assert prob > 0.9, 'Solutions are not amplified enough.'
+\end{pycode}
+For a graph with solutions, the three assertions state:
+\begin{enumerate}
+\item The most likely subset is a Hamiltonian cycle (\PY{cycle is not None}).
+\item The set of the most likely subsets, defined by the tolerance of
+  $10^{-5}$, equals the set of solutions. So the oracle marks all
+  solutions and nothing else, since a wrongly marked subset would be amplified
+  as well.
+\item The total probability of the solutions is above $0.9$.
+\end{enumerate}
+The last number is a property of the examples, not of Grover's algorithm in
+general, as \secref{sec:iterations} showed. All 16 graphs of the program pass,
+which \secref{sec:results} documents with the printed probabilities.
+
+%=================================================================
+\section{Results for the 16 Graphs}
+\label{sec:results}
+
+\subsection{What the program prints}
+
+Run from the repository root, the program takes about one second on the
+machine used for this chapter. Its output is:
+\begin{textcodesmall}
+Quantum Hamiltonian Cycle Finder
+Graph [triangle]: 3 vertices, 3 edges -> 9 qubits
+  Hamiltonian cycle: [0, 1, 2, 0], 2 iterations, probability of the 1 solution(s): 0.945 (correct)
+Graph [rect]: 4 vertices, 4 edges -> 12 qubits
+  Hamiltonian cycle: [0, 1, 2, 3, 0], 3 iterations, probability of the 1 solution(s): 0.961 (correct)
+Graph [rect+diag]: 4 vertices, 5 edges -> 14 qubits
+  Hamiltonian cycle: [0, 1, 2, 3, 0], 4 iterations, probability of the 1 solution(s): 0.999 (correct)
+Graph [complete-4]: 4 vertices, 6 edges -> 16 qubits
+  Hamiltonian cycle: [0, 3, 1, 2, 0], 3 iterations, probability of the 3 solution(s): 0.998 (correct)
+Graph [loop-5]: 5 vertices, 5 edges -> 15 qubits
+  Hamiltonian cycle: [0, 1, 2, 3, 4, 0], 4 iterations, probability of the 1 solution(s): 0.999 (correct)
+Graph [loop-5+diag]: 5 vertices, 6 edges -> 17 qubits
+  Hamiltonian cycle: [0, 1, 2, 3, 4, 0], 6 iterations, probability of the 1 solution(s): 0.997 (correct)
+Graph [line]: 4 vertices, 3 edges -> 11 qubits
+  No Hamiltonian cycle (correct)
+Graph [triangle with stray 0]: 4 vertices, 4 edges -> 12 qubits
+  No Hamiltonian cycle (correct)
+Graph [triangle with stray 1]: 4 vertices, 4 edges -> 12 qubits
+  No Hamiltonian cycle (correct)
+Graph [triangle with stray 2]: 4 vertices, 4 edges -> 12 qubits
+  No Hamiltonian cycle (correct)
+Graph [star formation]: 4 vertices, 3 edges -> 11 qubits
+  No Hamiltonian cycle (correct)
+Graph [two lines]: 4 vertices, 2 edges -> 10 qubits
+  No Hamiltonian cycle (correct)
+Graph [two lines with stray]: 5 vertices, 4 edges -> 14 qubits
+  No Hamiltonian cycle (correct)
+Graph [two lines with connector]: 5 vertices, 5 edges -> 15 qubits
+  No Hamiltonian cycle (correct)
+Graph [bowtie]: 5 vertices, 6 edges -> 17 qubits
+  No Hamiltonian cycle (correct)
+Graph [K(2,3)]: 5 vertices, 6 edges -> 17 qubits
+  No Hamiltonian cycle (correct)
+\end{textcodesmall}
+\tabref{tab:main} rearranges this output. The column $M$ is the number of
+solutions counted by \PY{find_solutions}. The column $k$ is the number of
+iterations of \equref{eq:kprogram}. For graphs without a cycle, $k$ is
+computed for $M = 1$. The cycle is the last output field, which starts and
+ends at vertex~0. The values in the table were produced by running
+\PY{build_circuit} on each graph and parsing its output.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccccl@{}}
+\toprule
+Graph & $n$ & $m$ & qubits & $M$ & $k$ & $P$ & cycle \\
+\midrule
+triangle & 3 & 3 & 9 & 1 & 2 & 0.945 & 0--1--2--0 \\
+rect & 4 & 4 & 12 & 1 & 3 & 0.961 & 0--1--2--3--0 \\
+rect{+}diag & 4 & 5 & 14 & 1 & 4 & 0.999 & 0--1--2--3--0 \\
+complete-4 & 4 & 6 & 16 & 3 & 3 & 0.998 & 0--3--1--2--0 \\
+loop-5 & 5 & 5 & 15 & 1 & 4 & 0.999 & 0--1--2--3--4--0 \\
+loop-5{+}diag & 5 & 6 & 17 & 1 & 6 & 0.997 & 0--1--2--3--4--0 \\
+line & 4 & 3 & 11 & 0 & 2 & -- & -- \\
+triangle with stray 0 & 4 & 4 & 12 & 0 & 3 & -- & -- \\
+triangle with stray 1 & 4 & 4 & 12 & 0 & 3 & -- & -- \\
+triangle with stray 2 & 4 & 4 & 12 & 0 & 3 & -- & -- \\
+star formation & 4 & 3 & 11 & 0 & 2 & -- & -- \\
+two lines & 4 & 2 & 10 & 0 & 1 & -- & -- \\
+two lines with stray & 5 & 4 & 14 & 0 & 3 & -- & -- \\
+two lines with connector & 5 & 5 & 15 & 0 & 4 & -- & -- \\
+bowtie & 5 & 6 & 17 & 0 & 6 & -- & -- \\
+K(2,3) & 5 & 6 & 17 & 0 & 6 & -- & -- \\
+\bottomrule
+\end{tabular}
+\caption{Results of \PY{main()}. The probability $P$ is the total
+probability of the solution subsets after $k$ iterations.}
+\label{tab:main}
+\end{table}
+
+The number of qubits agrees with \equref{eq:qubits}. We check all 16 graphs
+by capturing what \PY{build_circuit} prints:
+\begin{pycode}
+>>> import io, contextlib, re
+>>> def printed_qubits(g):
+...   buf = io.StringIO()
+...   with contextlib.redirect_stdout(buf):
+...     hc.build_circuit(g)
+...   return int(re.search(r'-> (\d+) qubits', buf.getvalue()).group(1))
+>>> all(printed_qubits(g) == len(g.edges) + g.num + max(len(g.edges), g.num)
+...     for g in graphs)
+True
+\end{pycode}
+
+\subsection{The oracle marks exactly the solutions}
+
+The claim of \secref{sec:classical} says that for fewer than six vertices,
+the subsets with all degrees equal to~2 are the Hamiltonian cycles. We
+check what the \emph{circuit} does for each of the 16 graphs. We apply the
+oracle to the uniform superposition and read which subsets have a negative
+amplitude. They have to be exactly the solutions:
+\begin{pycode}
+>>> def marked_set(g):
+...   m = len(g.edges)
+...   qc = circuit.qc('oracle')
+...   e = qc.reg(m, 0)
+...   deg = qc.reg(g.num, 0)
+...   chk = qc.reg(1, 0)[0]
+...   aux = qc.reg(max(m, g.num) - 1, 0)
+...   qc.x(chk)
+...   qc.h(chk)
+...   qc.h(e)
+...   sc = qc.sub()
+...   hc.check_degrees(sc, g, e, deg, aux)
+...   sc_inv = sc.inverse()
+...   qc.qc(sc)
+...   qc.multi_control(deg, chk, aux, ops.PauliX(), 'Oracle')
+...   qc.qc(sc_inv)
+...   psi = np.asarray(qc.psi).reshape(2**m, -1)
+...   amp = psi[:, 0] * math.sqrt(2) * math.sqrt(2**m)  # +1 or -1
+...   assert np.allclose(np.abs(amp), 1, atol=1e-4)
+...   return [s for s in range(2**m) if amp[s].real < 0]
+>>> [marked_set(g) == hc.find_solutions(g) for g in graphs].count(True)
+16
+\end{pycode}
+All 16 graphs give the same set of marked subsets as the classical test.
+This is a test of the circuit and of the claim for these graphs, and it is
+not a proof for other graphs. The proof is in \secref{sec:classical}.
+
+\subsection{Gate counts}
+
+\tabref{tab:gates} lists the number of gates that the program emits for each
+graph, measured as in \secref{sec:gatecounts} by recording the gates of the
+degree check, of the central multi-controlled $X$ gate of the oracle, and of
+the diffuser in a circuit that is not eager. The column
+``iteration'' is $2 G_{\mathrm{check}} + G_{\mathrm{oracle}} +
+G_{\mathrm{diffuser}}$, since the degree check appears twice in each
+iteration. The last column adds the $k$ iterations and the $m + 2$
+gates of the preparation ($H$ on the edge register, $X$ and $H$ on
+\PY{chk}). A gate is a single-qubit gate or a controlled single-qubit gate,
+the unit that qcc applies to the state vector. A Toffoli gate counts as five
+such gates.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Graph & check & oracle & diffuser & iteration & $k$ & total \\
+\midrule
+triangle & 15 & 21 & 33 & 84 & 2 & 173 \\
+rect & 20 & 31 & 47 & 118 & 3 & 360 \\
+rect{+}diag & 160 & 31 & 61 & 412 & 4 & 1655 \\
+complete-4 & 300 & 31 & 75 & 706 & 3 & 2126 \\
+loop-5 & 25 & 41 & 61 & 152 & 4 & 615 \\
+loop-5{+}diag & 165 & 41 & 75 & 446 & 6 & 2684 \\
+line & 10 & 31 & 33 & 84 & 2 & 173 \\
+triangle with stray 0 & 85 & 31 & 47 & 248 & 3 & 750 \\
+triangle with stray 1 & 85 & 31 & 47 & 248 & 3 & 750 \\
+triangle with stray 2 & 85 & 31 & 47 & 248 & 3 & 750 \\
+star formation & 75 & 31 & 33 & 214 & 2 & 433 \\
+two lines & 0 & 31 & 13 & 44 & 1 & 48 \\
+two lines with stray & 80 & 41 & 47 & 248 & 3 & 750 \\
+two lines with connector & 90 & 41 & 61 & 282 & 4 & 1135 \\
+bowtie & 254 & 41 & 75 & 624 & 6 & 3752 \\
+K(2,3) & 165 & 41 & 75 & 446 & 6 & 2684 \\
+\bottomrule
+\end{tabular}
+\caption{Gates of the circuit of each graph. ``oracle'' is the central
+multi-controlled $X$ gate.}
+\label{tab:gates}
+\end{table}
+
+We check the total for one graph by recording the entire circuit of the
+triangle in a circuit that is not eager:
+\begin{pycode}
+>>> g = graphs[0]
+>>> qc = circuit.qc('count', eager=False)
+>>> e = qc.reg(3, 0)
+>>> deg = qc.reg(3, 0)
+>>> chk = qc.reg(1, 0)[0]
+>>> aux = qc.reg(2, 0)
+>>> qc.x(chk)
+>>> qc.h(chk)
+>>> sc = qc.sub()
+>>> hc.check_degrees(sc, g, e, deg, aux)
+>>> sc_inv = sc.inverse()
+>>> qc.h(e)
+>>> for _ in range(2):
+...   qc.qc(sc)
+...   qc.multi_control(deg, chk, aux, ops.PauliX(), 'Oracle')
+...   qc.qc(sc_inv)
+...   hc.diffuser(qc, e, chk, aux)
+>>> qc.ir.ngates
+173
+\end{pycode}
+This agrees with the last column of the first row. The formulas of
+\secref{sec:gatecounts} are enough to compute the counts for other graphs. The
+oracle has $n$ controls, so $G_{\mathrm{oracle}} = 10n - 9$ for $n \ge 3$.
+The diffuser has $4m$ single-qubit gates and one multi-controlled gate with
+$m$ controls, so $G_{\mathrm{diffuser}} = 4m + 10m - 9 = 14m - 9$ for
+$m \ge 3$. For \emph{two lines}, with $m = 2$ edges, the diffuser has only
+two controls and 13 gates, and the check is empty, so the table has the
+smallest entries there.
+
+\subsection{The larger examples are not special}
+
+The graph \emph{bowtie} has the largest total in the table ($3752$), since
+$k = 6$ and vertex~2 has degree~4 and needs $\binom{4}{2} = 6$ gates with
+four controls each. \emph{complete-4} has the largest degree check ($300$)
+and the largest iteration ($706$).
+
+A larger graph that the oracle still accepts is the complete graph on five
+vertices. It is not in the program. We build it with the formulas and the
+recorded gates
+(no simulation, so the session is fast):
+\begin{pycode}
+>>> import itertools
+>>> k5 = hc.Graph(5, True, 'complete-5', list(itertools.combinations(range(5), 2)))
+>>> m, n = len(k5.edges), k5.num
+>>> sols5 = hc.find_solutions(k5)
+>>> it5 = int(math.pi / 4 * math.sqrt(2**m / len(sols5)))
+>>> g_check = check_measured(k5)
+>>> g_iter = 2 * g_check + (10 * n - 9) + (14 * m - 9)
+>>> (m + n + max(m, n), len(sols5), it5, g_check, g_check == check_formula(k5),
+...  g_iter, g_iter * it5 + m + 2)
+(25, 12, 7, 1170, True, 2512, 17596)
+\end{pycode}
+The complete graph on five vertices has 25 qubits, 12 solutions, and 7
+iterations. The degree check has $5 \cdot \binom{4}{2} \cdot 39 = 1170$ gates.
+The simulation of this graph with the unmodified program takes much longer
+than all 16 graphs together, since the state vector has $2^{25} = 33{,}554{,}432$
+amplitudes of 8 bytes each, which is 256 MiB, and each of the roughly 17,600
+gates touches all of them. We ran it once, as
+\PY{hc.build_circuit(hc.Graph(5, True, 'complete-5', edges))}, on the same
+machine as the other examples:
+\begin{textcodesmall}
+Graph [complete-5]: 5 vertices, 10 edges -> 25 qubits
+  Hamiltonian cycle: [0, 1, 2, 3, 4, 0], 7 iterations, probability of the 12 solution(s): 0.997 (correct)
+seconds 229.6
+\end{textcodesmall}
+The run found one of the twelve cycles with the total probability $0.997$
+after 230 seconds. This session is not repeated by the checker of this
+chapter, because of its run time. The seconds depend on the machine.
+
+%=================================================================
+\section{The Code}
+\label{sec:code}
+
+\findcode{src/hamiltonian_cycle.py}
+
+\noindent
+The file \PY{src/hamiltonian_cycle.py} has about 230 lines. The previous
+sections already showed the functions \PY{Graph}, \PY{Graph.cycle},
+\PY{find_solutions}, \PY{check_degrees}, and \PY{diffuser} together with
+their explanation. This section completes the walk through the file with
+the imports, \PY{build_circuit}, and \PY{main}. The imports are:
+\begin{pycode}
+import itertools
+import math
+from typing import List, Optional, Sequence, Tuple
+
+from absl import app
+import numpy as np
+
+from src.lib import circuit
+from src.lib import helper
+from src.lib import ops
+\end{pycode}
+The module \PY{itertools} provides \PY{combinations} for the pairs of
+incident edges. The module \PY{absl.app} runs \PY{main} and parses
+command-line flags. The three modules of qcc are the circuit class
+\PY{circuit.qc}, the helper \PY{helper.val2bits}, and the gate definitions
+\PY{ops}. \tabref{tab:where} lists where each function is explained.
+
+\begin{table}[t]
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+Function & Lines & Explained in \\
+\midrule
+\PY{Graph} & 38--57 & \secref{sec:encoding} \\
+\PY{Graph.cycle} & 59--82 & \secref{sec:cycle-code} \\
+\PY{find_solutions} & 85--90 & \secref{sec:cycle-code} \\
+\PY{check_degrees} & 93--101 & \secref{sec:degree} \\
+\PY{diffuser} & 104--112 & \secref{sec:oracle} \\
+\PY{build_circuit} & 115--185 & this section, \secref{sec:oracle}, \secref{sec:answer} \\
+\PY{main} & 188--230 & this section, \secref{sec:results} \\
+\bottomrule
+\end{tabular}
+\caption{The functions of \PY{src/hamiltonian_cycle.py}.}
+\label{tab:where}
+\end{table}
+
+\subsection{build\_circuit, the setup}
+
+The function \PY{build_circuit} runs the whole search for one graph. It first
+refuses graphs that the oracle cannot handle, and then creates the registers
+and prints the qubit count:
+\begin{pycode}
+def build_circuit(g: Graph):
+  """Build and run the circuit for the Grover Search."""
+
+  if g.num >= 6:
+    raise ValueError('The oracle requires graphs with fewer than 6 vertices.')
+
+  nedges = len(g.edges)
+  qc = circuit.qc('hamiltonian cycle')
+  e = qc.reg(nedges, 0)
+  deg = qc.reg(g.num, 0)
+  chk = qc.reg(1, 0)[0]
+  # The multi-controlled gates have at most max(nedges, g.num) controls.
+  aux = qc.reg(max(nedges, g.num) - 1, 0)
+
+  print(f'Graph [{g.desc}]: {g.num} vertices, {nedges} edges -> '
+        f'{qc.nbits} qubits')
+\end{pycode}
+The call \PY{qc.reg(size, 0)} appends \PY{size} qubits in the state $\zero$
+to the circuit and returns the list of their numbers. For \PY{chk}, it
+returns a list with one element, which is why the code takes element
+\PY{[0]}. The qubit count that is printed is \PY{qc.nbits}. The next lines
+prepare \PY{chk}:
+\begin{pycode}
+  # The oracle and the diffuser are multi-controlled X gates with chk as the
+  # target. They only flip the phase of a state if chk is in |->.
+  qc.x(chk)
+  qc.h(chk)
+\end{pycode}
+Now we choose the number of iterations. The program counts the solutions by
+brute force, checks the count against the flag of the graph, and applies
+\equref{eq:kprogram}:
+\begin{pycode}
+  # With N states and M solutions, the best number of iterations is
+  # pi/4 sqrt(N / M). We count the solutions classically, a quantum counting
+  # algorithm (see counting.py) could estimate M instead. Without solutions,
+  # we run the iterations for M = 1. The oracle marks no state then, and the
+  # state does not change.
+  solutions = find_solutions(g)
+  if bool(solutions) != g.expected:
+    raise AssertionError(f'{g.desc}: expected {g.expected}, but the graph '
+                         f'has {len(solutions)} Hamiltonian cycles.')
+  iterations = int(math.pi / 4 *
+                   math.sqrt(2**nedges / max(len(solutions), 1)))
+\end{pycode}
+\begin{itemize}
+\item If the classical count and the flag \PY{expected} disagree, the program
+  stops with an error. This protects against a wrong test graph, for example
+  a graph that is declared to have a cycle but has none.
+\item The comment says that a quantum counting algorithm could estimate
+  $M$. The repository has such an algorithm in \PY{src/counting.py}. The
+  classical count is a shortcut: it enumerates all $2^m$ subsets, which
+  is the work that Grover's algorithm is meant to avoid. The algorithm of
+  Boyer, Brassard, H\o yer, and Tapp finds a solution without knowing $M$,
+  with about $\sqrt{N/M}$ oracle calls in expectation. It chooses the number
+  of iterations at random from a range that grows from round to round
+  \citep{bbht1998}.
+\item With \PY{max(len(solutions), 1)}, the formula stays defined for
+  $M = 0$.
+\end{itemize}
+The rest of the function was explained in \secref{sec:oracle} (lines 149
+to 159) and \secref{sec:answer} (lines 161 to 185). We run the function
+for \emph{complete-4}:
+\begin{pycode}
+>>> hc.build_circuit(graphs[3])
+Graph [complete-4]: 4 vertices, 6 edges -> 16 qubits
+  Hamiltonian cycle: [0, 3, 1, 2, 0], 3 iterations, probability of the 3 solution(s): 0.998 (correct)
+\end{pycode}
+
+\subsection{main}
+
+The function \PY{main} calls \PY{build_circuit} for each of the 16 graphs.
+The beginning of the function and the first two graphs are:
+\begin{pycode}
+def main(argv):
+  if len(argv) > 1:
+    raise app.UsageError('Too many command-line arguments.')
+
+  print('Quantum Hamiltonian Cycle Finder')
+
+  build_circuit(Graph(3, True, 'triangle',
+                      [(0, 1), (1, 2), (2, 0)]))
+  build_circuit(Graph(4, True, 'rect',
+                      [(0, 1), (1, 2), (2, 3), (3, 0)]))
+\end{pycode}
+Each call passes the number of vertices, the flag \PY{expected}, a
+description, and the list of edges to \PY{Graph}. Three graphs at the end of the list come with a comment that explains their
+purpose, and we check these comments:
+\begin{pycode}
+  # This graph has the cycle 1-2-3-4, but vertex 0 only has one edge.
+  build_circuit(Graph(5, False, 'two lines with connector',
+                      [(0, 1), (1, 2), (2, 3), (1, 4), (3, 4)]))
+  # Two triangles that share vertex 2. All vertices have two or more edges,
+  # but a cycle through all of them would have to visit vertex 2 twice.
+  build_circuit(Graph(5, False, 'bowtie',
+                      [(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 2)]))
+  # The complete bipartite graph K(2,3). A cycle alternates between the two
+  # sides, which have different sizes.
+  build_circuit(Graph(5, False, 'K(2,3)',
+                      [(0, 2), (0, 3), (0, 4), (1, 2), (1, 3), (1, 4)]))
+\end{pycode}
+\begin{itemize}
+\item \emph{two lines with connector} has the edges $(1,2)$, $(2,3)$,
+  $(1,4)$, and $(3,4)$, which form a cycle through the four vertices
+  1, 2, 3, 4. Vertex~0 has only the edge $(0,1)$, so no Hamiltonian cycle
+  exists. The comment is correct.
+\item \emph{bowtie} consists of the triangles $(0,1,2)$ and $(2,3,4)$. Every
+  vertex has at least two edges, and vertex~2 has four. The comment is
+  correct. For the degree check, selecting both triangles gives the vertex~2
+  four edges, so \PY{deg[2]} stays $\zero$.
+\item \emph{K(2,3)} connects each of the vertices 0 and 1 with each of 2, 3,
+  and 4. A cycle in this graph alternates between the two sides. A
+  Hamiltonian cycle would need two sides of the same size. The comment is
+  correct. The degree check agrees: in a Hamiltonian cycle the vertices 2, 3, 4
+  would each have 2 selected edges. Every edge of K(2,3) has exactly one end
+  among them, so the cycle would have $3 \cdot 2 = 6$ edges, but a
+  Hamiltonian cycle on $n = 5$ vertices has 5 edges.
+\end{itemize}
+The program ends with these lines:
+\begin{pycode}
+if __name__ == '__main__':
+  app.run(main)
+\end{pycode}
+\PY{app.run(main)} parses the flags and calls \PY{main(argv)}. The check
+at the start of \PY{main} rejects extra command-line arguments.
+
+\subsection{The comments of the program, checked}
+
+We list the statements in the comments of the file that are claims, and what
+we found when we checked them.
+\begin{enumerate}
+\item \emph{``With (a), the selected edges form disjoint cycles that together
+  cover all vertices. Each of these cycles needs at least 3 vertices, hence
+  there must be at least 6 vertices for two of them.''} Correct for simple
+  graphs, proved in \secref{sec:classical}. The constructor makes the graphs
+  simple.
+\item \emph{``At most one pair can match, which allows us to implement the OR
+  with one multi-controlled X gate per pair.''} Correct, proved in
+  \secref{sec:degree}. The statement that is needed is that two pairs cannot
+  match at the same time, and this holds for every input, not only for
+  the subsets that satisfy (a).
+\item \emph{``The multi-controlled gates have at most max(nedges, g.num)
+  controls.''} Correct. The oracle has $n$ controls, the diffuser has
+  $m$, and a degree check gate has as many controls as the vertex has
+  incident edges, at most $\min(m, n-1)$. The register size
+  $\max(m,n) - 1$ is exactly what the larger of oracle and diffuser needs
+  (\secref{sec:registers}).
+\item \emph{``They only flip the phase of a state if chk is in $\ket{-}$.''}
+  This sentence is loosely worded. If \PY{chk} were $\zero$, the gates
+  would flip \PY{chk} and no phase. The gates flip the sign of the basis state
+  exactly \emph{because} \PY{chk} is $\ket{-}$, as in \equref{eq:kickback}.
+\item \emph{``The best number of iterations is $\frac{\pi}{4}\sqrt{N/M}$.''} This is
+  an approximation of $k^* = \pi/(4\theta) - \frac12$ that holds for
+  $M \ll N$. The program rounds it down, and for all graphs of the program
+  this is the nearest integer to $k^*$ (\secref{sec:iterations}).
+\item \emph{``Without solutions, we run the iterations for $M = 1$. The oracle
+  marks no state then, and the state does not change.''} The state changes
+  its global sign in every iteration, which has no effect on probabilities
+  (\secref{sec:answer}).
+\item \emph{``The search finds one of them with a probability of more than 0.9
+  for these graphs.''} Correct for the six graphs with a cycle, where the
+  smallest value is $0.945$. It is not true for all $N$ and $M$
+  (\secref{sec:iterations}).
+\item \emph{``The edge register holds the first qubits.''} Correct. The
+  registers are created in the order \PY{e}, \PY{deg}, \PY{chk}, \PY{aux}.
+\end{enumerate}
+We did not find a statement in the comments that is false for the graphs that
+the program uses. The wording of items 4 and 6 is imprecise.
+
+%=================================================================
+\section{Limits and Scaling}
+\label{sec:limits}
+
+\subsection{Graphs with six or more vertices}
+
+For $n \ge 6$, the degree check alone accepts the union of disjoint cycles,
+such as two triangles. The circuit needs a second check that the selected
+edges form a single cycle. We sketch one way, which the program does not
+implement. Let $r_t(v)$ be the claim that $v$ can be reached from vertex~0
+along selected edges in at most $t$ steps. Then
+\[
+r_0(v) = [v = 0], \qquad
+r_{t+1}(v) = r_t(v) \,\vee \bigvee_{(u,v) \in E} \bigl(r_t(u) \wedge e_{uv}\bigr),
+\]
+where $e_{uv}$ is the qubit of the edge. Under (a), the component of
+vertex~0 is a cycle, and every vertex of this cycle is at most
+$\lfloor n/2 \rfloor$ steps from vertex~0. So $\lfloor n/2 \rfloor$ rounds
+suffice, and the selected edges are a Hamiltonian cycle if and only if
+$r_{\lfloor n/2 \rfloor}(v) = 1$ for all $v$ and (a) holds. Each round needs
+$n$ new qubits for the values $r_{t+1}(v)$ and one Toffoli gate with
+a scratch qubit for each edge and direction. So the connectivity
+check would add on the order of $n^2/2$ qubits and on the order of
+$n \cdot m$ Toffoli-type gates, and the oracle must uncompute all of it. We
+have not built or tested this circuit. Alternatively one can change the
+encoding. A tour can be written as the order in which the vertices are
+visited, with vertex~0 fixed as the start. Then $n - 1$ positions each hold
+one of $n - 1$ vertices, which takes $(n-1)\lceil\log_2(n-1)\rceil$ qubits.
+The test then checks that the order contains every vertex once and that
+consecutive vertices are connected by an edge, and this check also covers
+connectivity. The search space is $2^{(n-1)\lceil\log_2(n-1)\rceil}$ bit strings,
+of which $(n-1)!$ are valid orders for a complete graph. A cycle appears
+twice, once for each direction. For the complete graph on five vertices, this
+is 8 qubits and 256 bit strings, compared with 10 qubits and 1024 subsets
+for the edge encoding. For the triangle, it is 2 qubits compared with 3,
+and for the sparse graph \emph{loop-5}, it is 8 qubits compared with 5. The
+number of qubits of the order encoding grows like $n \log n$, and that of
+the edge encoding like $m$, which is smaller for sparse graphs and larger
+for dense ones. We have not built this oracle either.
+
+\subsection{Qubits, gates, and simulation cost}
+
+The count of qubits of the program is $m + n + \max(m,n)$
+(\equref{eq:qubits}). The state vector of the simulator has $2^{m + n + \max(m,n)}$
+amplitudes of 8 bytes each. This doubles with every qubit.
+\tabref{tab:scaling} gives the qubits, the memory and the gates for some of
+the graphs of this chapter and for the complete graph on five vertices.
+The counts of gates per iteration are those of \tabref{tab:gates}. The
+complete graph on five vertices is the largest graph that the oracle
+allows, and the simulation of it takes about four minutes.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Graph & qubits & amplitudes & memory & gates per iteration \\
+\midrule
+triangle & 9 & 512 & 4 KiB & 84 \\
+complete-4 & 16 & 65,536 & 512 KiB & 706 \\
+loop-5+diag & 17 & 131,072 & 1 MiB & 446 \\
+complete-5 & 25 & 33,554,432 & 256 MiB & 2,512 \\
+\bottomrule
+\end{tabular}
+\caption{Cost of the examples. Memory is $8 \cdot 2^{\mathrm{qubits}}$ bytes. The
+numbers of gates per iteration are from \tabref{tab:gates} and from the
+session of \secref{sec:results}.}
+\label{tab:scaling}
+\end{table}
+
+For larger graphs, the three costs behave as follows. The number of qubits is
+linear in $m$ and $n$. The number of gates per iteration is dominated by
+the degree check, which has $\sum_v \binom{d_v}{2}$ pair gates, each with
+$O(d_v)$ Toffoli gates, so $O(\sum_v d_v^3)$ in total. For the complete graph
+on $n$ vertices that is $O(n^4)$ gates. These are polynomial costs. The
+exponential cost is the number of iterations, $\frac{\pi}{4}\sqrt{2^m/M}$,
+and, for the simulator, the $2^{\text{qubits}}$ amplitudes. A quantum computer
+would not need the amplitudes, but it would still need about
+$2^{m/2}$ iterations.
+
+\subsection{What the program does classically}
+
+The program simulates a quantum computer on a classical machine and uses
+that for checking. It counts the solutions classically to choose $k$. It
+reads all amplitudes of the state vector to find the most likely subset,
+and it asserts properties of the whole probability distribution. A real
+quantum computer would have to do without these: it would use quantum
+counting or the algorithm of Boyer et al.\ to handle an unknown $M$, would
+measure the edge register once per run, and would check the outcome with
+\PY{Graph.cycle}.
+
+%=================================================================
+\section{Summary}
+\label{sec:summary}
+
+The program encodes a subset of the edges of a graph as the basis state of
+an edge register, with one qubit per edge. It marks the subsets in which
+every vertex has exactly two selected edges. For the graphs with fewer than
+six vertices, which are the only ones that it accepts, these subsets are
+exactly the Hamiltonian cycles, because two disjoint cycles need at least
+six vertices. The mark is made by a circuit in three steps. The degree
+check writes into one qubit per vertex whether the vertex has exactly two
+selected edges, with one multi-controlled $X$ gate for each pair of
+incident edges. At most one pair matches for every input, so the gates do not
+cancel each other. A multi-controlled $X$ gate on a target in $\ket{-}$
+turns the condition ``all vertices have degree two'' into a sign. The
+inverse of the degree check restores the work qubits.
+
+The diffuser of the program is the reflection about the uniform state up to a
+global factor of $-1$, and each iteration of oracle and diffuser rotates the
+state by $2\theta$ in the plane of the good and the bad states, where
+$\sin\theta = \sqrt{M/N}$. After $k$ iterations the success probability is
+$\sin^2((2k+1)\theta)$. The program takes $k = \lfloor\frac{\pi}{4}\sqrt{N/M}\rfloor$ with
+$M$ from a classical count. This gives success probabilities between $0.945$
+and $0.999$ for the six graphs with a cycle, and an unchanged uniform
+distribution for the ten graphs without one.
+
+We checked the claims of the comments of the program and found that they
+hold for the graphs of the program, with imprecise wording in two places.
+The method is a clean example of an oracle made from a checking function. It
+is not a better way to find Hamiltonian cycles than the classical
+algorithms, and it does not extend to six or more vertices without an
+additional connectivity check.
+
+%=================================================================
+\begin{thebibliography}{99}
+\providecommand{\natexlab}[1]{#1}
+
+\bibitem[Bellman(1962)]{bellman1962}
+R.~Bellman.
+Dynamic programming treatment of the travelling salesman problem.
+\emph{Journal of the ACM}, 9(1):61--63, 1962.
+
+\bibitem[Bennett \etal(1997)]{bbbv1997}
+C.~H. Bennett, E.~Bernstein, G.~Brassard, and U.~Vazirani.
+Strengths and weaknesses of quantum computing.
+\emph{SIAM Journal on Computing}, 26(5):1510--1523, 1997.
+
+\bibitem[Bj\"orklund(2014)]{bjorklund2014}
+A.~Bj\"orklund.
+Determinant sums for undirected Hamiltonicity.
+\emph{SIAM Journal on Computing}, 43(1):280--299, 2014.
+
+\bibitem[Boyer \etal(1998)]{bbht1998}
+M.~Boyer, G.~Brassard, P.~H{\o}yer, and A.~Tapp.
+Tight bounds on quantum searching.
+\emph{Fortschritte der Physik}, 46(4--5):493--505, 1998.
+
+\bibitem[Grover(1996)]{grover1996}
+L.~K. Grover.
+A fast quantum mechanical algorithm for database search.
+In \emph{Proceedings of the Twenty-Eighth Annual ACM Symposium on
+  Theory of Computing}, STOC '96, pp. 212--219, New York, NY, 1996.
+  Association for Computing Machinery.
+\doi{10.1145/237814.237866}.
+
+\bibitem[Held and Karp(1962)]{heldkarp1962}
+M.~Held and R.~M. Karp.
+A dynamic programming approach to sequencing problems.
+\emph{Journal of the Society for Industrial and Applied Mathematics},
+  10(1):196--210, 1962.
+
+\bibitem[Karp(1972)]{karp1972}
+R.~M. Karp.
+Reducibility among combinatorial problems.
+In \emph{Complexity of Computer Computations}, pp. 85--103. Plenum Press,
+  1972.
+\doi{10.1007/978-1-4684-2001-2_9}.
+
+\bibitem[Nielsen and Chuang(2011)]{qcqi}
+M.~A. Nielsen and I.~L. Chuang.
+\emph{Quantum Computation and Quantum Information: 10th Anniversary
+  Edition}.
+Cambridge University Press, 10th edition, 2011.
+
+\end{thebibliography}
+
+\end{document}

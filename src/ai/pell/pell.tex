@@ -1,0 +1,3056 @@
+\documentclass{EngC}
+\usepackage{soul}
+% Pell's equation and Hallgren's quantum algorithm, explained with the
+% example d = 13 and the code in src/pell.py. The document class EngC.cls
+% is the book's class, copied from ~/qcc-v2. The macros below are borrowed
+% from the book's main.tex and macros.tex.
+%
+% Build (minted calls latexminted, which TeX Live allows in its default
+% restricted shell-escape mode):
+%   latexmk -pdf -shell-escape pell.tex
+%
+\usepackage{amsthm}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{comment}
+\usepackage{datetime}
+\usepackage{caption}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{nicefrac}
+\usepackage{etoolbox}
+\usepackage{nicematrix}
+\usepackage[numbers,comma]{natbib}
+\setcitestyle{authoryear,open={(},close={)},citesep={,}}
+
+%-----------------------------------------------------------------
+% == Minted - Syntax coloring (as in the book's main.tex) =========
+%-----------------------------------------------------------------
+\usepackage{minted}
+\usemintedstyle{bw}
+
+%-----------------------------------------------------------------
+% == The following is borrowed from the book's macros.tex =========
+%-----------------------------------------------------------------
+\usepackage{tikz}
+\usetikzlibrary{quantikz}
+\usetikzlibrary{shadows.blur}
+\usetikzlibrary{arrows.meta}
+\usetikzlibrary{calc}
+
+\tikzset{
+  thin lines
+}
+\tikzset{
+  slice/.append style={darkgray!90}
+}
+\tikzset{
+  operator/.append style={
+      blur shadow={shadow blur steps=5,shadow xshift=1pt,shadow yshift=-1pt}}
+      }
+\tikzset{
+  circlewc/.append style={
+      blur shadow={fill=white,shadow blur steps=5,shadow xshift=1pt,shadow yshift=-1pt}}
+}
+% This makes the black round dots in cicuit diagrams a little bigger.
+\def\phscale{1.25}
+\tikzset{
+  ophase/.append style={minimum size=4pt},
+}
+
+% Code formatting, based on minted. The book's pycode also sets
+% escapeinside=~~. The Python code in this document uses ~ and | as
+% operators, so the escapes are left out here.
+\def\shiftcodeleft{-10pt}
+\BeforeBeginEnvironment{minted}{\vspace{-5pt}}
+\AfterEndEnvironment{minted}{\vspace{-5pt}}
+\def\framesep{1.6mm}
+\newminted{py}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\footnotesize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+\newminted{text}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\footnotesize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+\setminted[py]{fontfamily=courier}
+\setminted[text]{fontfamily=courier}
+% A smaller variant for program output with long lines.
+\newminted[textcodesmall]{text}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\scriptsize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+
+% bmatrix shortcuts. This sequence enables adding [r] to pmatrix.
+\makeatletter
+\renewcommand*\env@matrix[1][c]{\hskip -\arraycolsep
+  \let\@ifnextchar\new@ifnextchar
+  \array{*\c@MaxMatrixCols #1}}
+\makeatother
+\def\bmat{\begin{pmatrix}}
+\def\bmatr{\begin{pmatrix}[r]}
+\def\emat{\end{pmatrix}}
+
+\DeclareMathOperator{\re}{Re}
+\DeclareMathOperator{\im}{Im}
+\DeclareMathOperator{\diag}{diag}
+\allowdisplaybreaks
+% The book's text block is narrow; let TeX stretch spaces a little more
+% before it lets inline code stick out into the margin.
+\setlength{\emergencystretch}{2em}
+
+\newcommand{\PY}[1]{\mintinline{text}{#1}}
+\newcommand{\PYL}[1]{%
+  \href{http://www.github.com/qcc4cp/qcc/blob/main/src/#1}{\PY{#1}}%
+}
+\newcommand\CC{C\nolinebreak[4]\hspace{-.05em}\raisebox{.2ex}{\small{++}}}
+\newcommand\CNOT{\textit{CN\hspace{-0.5pt}O\hspace{-0.4pt}T}}
+\newcommand\CCX{{\it C\kern-0.5pt C\kern-0.5ptX}}
+\newcommand{\zero}{\ket{0}}
+\newcommand{\one}{\ket{1}}
+\newcommand{\BigO}[1]{\mathcal{O}\bigl(#1\bigr)}
+\newcommand{\iu}{{i\mkern1mu}}
+\newcommand{\rfrac}[2]{\nicefrac{#1}{#2}}
+\def\rhalf{\rfrac{1}{2}}
+\newcommand\kouters[1]{\ensuremath{|#1\rangle\kern-0.6pt\langle #1|}}
+\newcommand\kouter[2]{\ensuremath{|#1\rangle\kern-0.6pt\langle #2|}}
+\def\etal{et\penalty50\ al.}
+\def\figurename{Figure}
+\def\tablename{Table}
+\def\sectionname{Section}
+\def\eqname{Equation}
+\newcommand{\figref}[1]{\figurename~\ref{#1}}
+\newcommand{\tabref}[1]{\tablename~\ref{#1}}
+\newcommand{\secref}[1]{\sectionname~\ref{#1}}
+\newcommand{\equref}[1]{\eqname~(\ref{#1})}
+\newcommand\dfootnote[1]{.\footnote{#1}}
+\newcommand\cfootnote[1]{,\footnote{#1}}
+\urlstyle{rm}
+
+%% The main environment for circuit diagrams.
+\newenvironment{qcc}
+  { \center%
+    \quantikz[style={phase/.append style={scale=\phscale}}]%
+  }{%
+    \endquantikz%
+    \endcenter%
+  }%
+
+\newcommand{\findcode}[1]{%
+\vspace{0.3cm}
+\begin{minipage}{1.5cm}
+  \hspace{-25pt}
+  \begin{tikzpicture}
+    \node[draw, rounded corners, fill=gray!15, minimum height=1cm, minimum width=1cm,blur shadow={shadow blur steps=5}] {\sffamily\Large PY};
+  \end{tikzpicture}
+  \end{minipage}\hspace{-25pt}
+\begin{minipage}{0.90\textwidth}
+  {\bf Find the code}\hfill\break
+  In file \href{http://www.github.com/qcc4cp/qcc/blob/main/#1}{\PY{#1}}
+\end{minipage}\hfill
+\vspace{0.12cm}%
+}
+
+\hyphenation{Ha-da-mard}
+\hyphenation{con-trolled}
+
+%-----------------------------------------------------------------
+% == Macros for this document =====================================
+%-----------------------------------------------------------------
+% Matrix element <a|G|b>.
+\newcommand{\mel}[3]{\langle #1 | #2 | #3 \rangle}
+\providecommand{\doi}[1]{doi:\href{https://doi.org/#1}{\nolinkurl{#1}}}
+
+
+% Additions for this document.
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+% Source excerpts with long lines.
+\newminted[pycodesmall]{py}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\scriptsize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+\DeclareMathOperator{\sinc}{sinc}
+\DeclareMathOperator{\Nm}{N}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\ca}{\mathcal{O}}
+\newcommand{\sd}{\sqrt{d}}
+
+
+\begin{document}
+
+% Title page as in the book's FM.tex.
+\begin{titlepage}
+\title{Pell's Equation with Hallgren's Algorithm}
+\subtitle{Version: \today, \currenttime}
+\author{}
+\maketitle
+\end{titlepage}
+
+\tableofcontents
+
+\chapter{Pell's Equation with Hallgren's Algorithm}
+\label{chap:pell}
+
+Pell's equation $x^2 - d\,y^2 = 1$ asks for whole numbers $x$ and $y$.
+Its smallest solution can be astronomically large, even for a small $d$,
+and no classical algorithm is known that finds it in time polynomial in
+the number of digits of $d$. In 2002, Sean Hallgren gave a quantum algorithm
+that does \citep{hallgren2007}. It is a cousin of Shor's order finding
+algorithm: it finds the period of a function with a Fourier transform. The
+difference is that the period is an irrational number. This chapter solves
+$x^2 - 13 y^2 = 1$ by hand and then with the program
+\PY{src/pell.py}. We work through the mathematics from scratch, write out
+every number of the 20-qubit example, walk through the code, and measure
+how often the algorithm succeeds and when it fails.
+
+%=================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{The problem}
+
+Take a positive whole number $d$ that is not a perfect square, for example
+$d = 13$. \emph{Pell's equation} is
+\begin{equation}\label{eq:pell}
+x^2 - d\,y^2 = 1,
+\end{equation}
+and we look for solutions in positive whole numbers $x$ and $y$. There is
+always a solution, and there are infinitely many. The smallest one for
+$d = 13$ is $x = 649$, $y = 180$, because
+$649^2 = 421201$ and $13 \cdot 180^2 = 13 \cdot 32400 = 421200$. The
+solutions grow quickly. For $d = 61$ the smallest solution has ten digits,
+$x = 1766319049$, and \tabref{tab:digits} below shows that for $d$ below
+3000 the smallest solution can have more than fifty digits.
+
+\subsection{Why it matters}
+
+Writing down the solution is hopeless for large $d$, so one asks for its
+logarithm, the \emph{regulator} $R = \ln(x_1 + y_1\sqrt{d})$ of the smallest
+solution $(x_1, y_1)$. The regulator is about $2.3$ times the number of
+digits of $x_1$, so it is a number that we can write down. No classical algorithm is known that
+computes the regulator in time polynomial in the number of digits of $d$.
+The problem is also the basis of a cryptosystem: Buchmann and Williams
+built a key exchange on the cycle of reduced ideals of such a number ring
+(\secref{sec:cf}), whose security rests on the difficulty of problems of this
+kind. Hallgren's algorithm computes the regulator, and the
+\emph{principal ideal problem} closely related to it, in quantum polynomial
+time. It is, next to
+Shor's algorithm, one of the cleanest examples of a quantum algorithm that
+solves a problem for which no classical polynomial-time algorithm is known.
+
+\subsection{What this document does}
+
+The program \PY{src/pell.py} is a small-scale version of the algorithm. It
+solves Pell's equation for $d$ around 2 to 30 with 19 to 23 qubits. We use
+the case $d = 13$, which needs 20 qubits, as the running example. The
+document is self-contained. We assume that you know qubits, gates, and the
+idea of the quantum Fourier transform (QFT), as in the book, and nothing
+about number theory. The outline:
+\begin{itemize}
+\item \secref{sec:math} defines the numbers $a + b\sqrt{d}$, their norm, the
+  units, the fundamental unit and the regulator, and solves $d = 13$ by
+  hand.
+\item \secref{sec:cf} explains the continued fraction of $\sqrt{d}$, proves
+  the two formulas that the program relies on, and introduces the cycle of
+  \emph{reduced ideals} with its \emph{distances}.
+\item \secref{sec:h} defines the periodic function $h(x)$ and its sampled
+  version $f(k)$, and shows how the rounding breaks the periodicity.
+\item \secref{sec:algo} describes the quantum algorithm step by step with
+  the numbers of $d = 13$, and explains why the peaks of the measurement are
+  where they are and how two measurements give the period.
+\item \secref{sec:circuit} compares the efficient circuit (not simulated)
+  with the table lookup circuit that the program builds, and counts its
+  gates.
+\item \secref{sec:code} walks through the code, with real sessions in the
+  Python interpreter and a complete run of the program.
+\item \secref{sec:checks} measures the success probability for the example
+  values, shows what happens with parameters that are too small, and compares
+  the cost of the two circuits.
+\item \secref{sec:limits} states what the program simulates, what does not
+  scale, and how it relates to order finding and to Shor's algorithm.
+\item \secref{sec:beyond} lists where to go from here, and
+  \secref{sec:summary} summarizes.
+\end{itemize}
+Every number, table, and interpreter session in this document was produced
+by running the code. Where a comment in the source file turned out to be
+imprecise, we say so in the text.
+
+%=================================================================
+\section{Numbers of the Form $a + b\sqrt{d}$}
+\label{sec:math}
+
+\subsection{The ring, the conjugate, and the norm}
+
+Fix a positive whole number $d$ that is not a perfect square. Then
+$\sqrt{d}$ is irrational, and every number of the form $a + b\sqrt{d}$ with
+whole numbers $a$ and $b$ has exactly one such representation. (If
+$a + b\sqrt{d} = a' + b'\sqrt{d}$ with $b \ne b'$, then
+$\sqrt{d} = (a - a')/(b' - b)$ would be a fraction.) We call the set of
+these numbers $\ca = \Z[\sqrt{d}]$. Sums and products of two such numbers
+are again of this form, because $\sqrt{d}\cdot\sqrt{d} = d$ is a whole
+number. A set of numbers with this property is called a \emph{ring}. For
+$d = 13$:
+\[
+(3 + \sqrt{13})(4 + \sqrt{13}) = 12 + 3\sqrt{13} + 4\sqrt{13} + 13
+= 25 + 7\sqrt{13}.
+\]
+For $\theta = a + b\sqrt{d}$, the \emph{conjugate} is
+$\theta' = a - b\sqrt{d}$, and the \emph{norm} is
+\[
+\Nm(\theta) = \theta\,\theta' = (a + b\sqrt{d})(a - b\sqrt{d}) = a^2 - d\,b^2.
+\]
+The norm is always a whole number. Conjugation respects sums and products:
+$(\theta + \varphi)' = \theta' + \varphi'$ and
+$(\theta\varphi)' = \theta'\varphi'$. This follows from the unique
+representation: if $\theta = a + b\sqrt{d}$ and $\varphi = c + e\sqrt{d}$,
+then $\theta\varphi = (ac + d\,be) + (ae + bc)\sqrt{d}$, and replacing
+$\sqrt{d}$ by $-\sqrt{d}$ everywhere gives the same expression for
+$\theta'\varphi'$. Therefore the norm of a product is the product of the
+norms:
+\begin{equation}\label{eq:normmult}
+\Nm(\theta\varphi) = \theta\varphi\,\theta'\varphi'
+= \theta\theta'\,\varphi\varphi' = \Nm(\theta)\,\Nm(\varphi).
+\end{equation}
+In the example, $\Nm(3 + \sqrt{13}) = 9 - 13 = -4$,
+$\Nm(4 + \sqrt{13}) = 16 - 13 = 3$, and
+$\Nm(25 + 7\sqrt{13}) = 625 - 637 = -12 = (-4)\cdot 3$.
+
+Below we also need numbers $a + b\sqrt{d}$ with fractions $a$ and $b$, such as
+$(P_j + \sqrt{d})/Q_j$. The representation is still unique, and the
+conjugate, the norm, and \equref{eq:normmult} extend to them word for word. The
+norm of such a number can be a fraction. For a whole number $Q$ we have
+$\Nm(\theta/Q) = \Nm(\theta)/Q^2$, because $\theta/Q$ has the conjugate
+$\theta'/Q$.
+
+\subsection{Solutions of Pell's equation and units}
+
+\equref{eq:pell} says that the number $x + y\sqrt{d}$ has norm $1$. By
+\equref{eq:normmult}, the product of two numbers of norm $1$ has norm $1$,
+so \emph{from one solution we get more solutions by multiplying}. For
+example, the square of $(x + y\sqrt{d})$ is
+$(x^2 + d\,y^2) + (2xy)\sqrt{d}$, and its norm is $1^2 = 1$.
+
+A number $\theta$ of $\ca$ is called a \emph{unit} if $1/\theta$ is also in
+$\ca$. Units are exactly the numbers of norm $+1$ or $-1$. Indeed, if
+$\Nm(\theta) = \pm 1$ then $1/\theta = \pm\theta'$ is in $\ca$. Conversely,
+if $\theta\varphi = 1$ then $\Nm(\theta)\Nm(\varphi) = 1$ by
+\equref{eq:normmult}, and since both norms are whole numbers, they are
+$\pm 1$. The numbers $\pm 1$ are units, and so is every product of units.
+
+We state without proof the structure theorem for $\ca$ (see, e.g.,
+\citealp{lenstra2002}). There is a smallest unit $\varepsilon > 1$, called
+the \emph{fundamental unit}. Every unit is $\pm\varepsilon^n$ for a whole
+number $n$ (positive, zero, or negative). Its logarithm
+\[
+R' = \ln\varepsilon
+\]
+is the \emph{regulator of the fundamental unit}. We call the number
+$R'$ the \emph{period} of the problem, for a reason that
+will become clear in \secref{sec:h}. If $\Nm(\varepsilon) = 1$, then
+$\varepsilon$ itself is the smallest solution $x_1 + y_1\sqrt{d}$ of
+\equref{eq:pell}. If $\Nm(\varepsilon) = -1$, then $\varepsilon^2$ has norm
+$+1$ and is the smallest solution, and every other solution is a power of
+it. To see this, note that a solution with $x, y > 0$ is a unit larger than
+$1$, hence a power $\varepsilon^n$ with $n \geq 1$, and its norm
+$\Nm(\varepsilon)^n$ is $1$ only if $n$ is even in the case
+$\Nm(\varepsilon) = -1$. The \emph{regulator} $R$ of Pell's equation is the
+logarithm of the smallest solution, so $R = R'$ or $R = 2R'$. The program
+works with both.
+
+\subsection{Three examples}
+
+The fundamental unit for $d = 7$ is $\varepsilon = 8 + 3\sqrt{7}$, with
+norm $64 - 63 = 1$. For $d = 13$ it is $\varepsilon = 18 + 5\sqrt{13}$. Its
+norm is $324 - 325 = -1$, so the smallest solution is
+$\varepsilon^2 = (18^2 + 13\cdot 5^2) + (2\cdot 18\cdot 5)\sqrt{13}
+= 649 + 180\sqrt{13}$. For $d = 61$, the fundamental unit has
+$x = 29718$ and $y = 3805$ and norm $-1$, and its square is the solution
+with ten digits mentioned above. The interpreter confirms all of this. (The
+function \PY{pell.reduced_ideals} is explained in \secref{sec:cf}. Here we
+only use that it yields the numbers $x + y\sqrt{d}$, and that the first
+yielded number with $Q = 1$, other than the first, is the fundamental unit.)
+\begin{pycode}
+>>> a, b = 18, 5
+>>> a * a - 13 * b * b
+-1
+>>> x, y = a * a + 13 * b * b, 2 * a * b
+>>> (x, y)
+(649, 180)
+>>> x * x - 13 * y * y
+1
+>>> from src import pell
+>>> for j, (ideal, delta, x, y) in zip(range(14), pell.reduced_ideals(61)):
+...   if j > 0 and ideal == (1, 0):
+...     print(j, x, y, x * x - 61 * y * y)
+11 29718 3805 -1
+>>> x, y = 29718**2 + 61 * 3805**2, 2 * 29718 * 3805
+>>> (x, y)
+(1766319049, 226153980)
+>>> x * x - 61 * y * y
+1
+\end{pycode}
+A brute-force search over $y$ agrees for small $d$. For $d = 61$ the
+search would have to go up to $y = 226153980$, and finds nothing below one
+million:
+\begin{pycode}
+>>> from math import isqrt
+>>> def smallest(d, ymax=10**6):
+...   for y in range(1, ymax):
+...     x = isqrt(1 + d * y * y)
+...     if x * x == 1 + d * y * y:
+...       return x, y
+>>> [smallest(d) for d in (2, 3, 7, 13, 29)]
+[(3, 2), (2, 1), (8, 3), (649, 180), (9801, 1820)]
+>>> print(smallest(61))
+None
+\end{pycode}
+
+\subsection{Why we work with logarithms}
+
+How large can the smallest solution get? The regulator $R'$ can be as large
+as roughly $\sqrt{d}$, up to logarithmic factors (we state this without
+proof, see \citealp{hallgren2007, lenstra2002}). The number of digits of
+$x_1$ is about $R/\ln 10$, so it can grow like $\sqrt{d}$, which is
+\emph{exponential} in the number of digits of $d$. No algorithm can write
+down such a solution in polynomial time. The logarithm $R$, however, is a
+small number. \tabref{tab:digits} lists, for three ranges, the value of
+$d$ in the range with the largest regulator, as found by running the
+continued fraction loop of \secref{sec:cf}.
+\begin{table}
+\caption{The largest regulator $R'$ of the fundamental unit for $d$ below
+  100, 1000, and 3000, the number $m$ of continued fraction steps to reach
+  it, and the number of digits of the smallest solution $x_1$.}
+\label{tab:digits}
+\begin{center}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$d <$ & $d$ with largest $R'$ & $R'$ & period $m$ & digits of $x_1$ \\
+\midrule
+100 & 94 & 15.27 & 16 & 7 \\
+1000 & 991 & 68.80 & 60 & 30 \\
+3000 & 2671 & 119.59 & 104 & 52 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+The table shows the trend: the number of digits of $x_1$ grows much faster
+than the number of digits of $d$.
+
+Hallgren's result is that a quantum computer can find $R'$ in time
+polynomial in $\log d$. The program makes the regulator visible in a
+different way, which we explain next: it is the \emph{circumference of a
+cycle}.
+
+%=================================================================
+\section{The Continued Fraction and the Cycle of Ideals}
+\label{sec:cf}
+
+\subsection{The continued fraction of $\sqrt{d}$}
+
+A continued fraction expansion writes a real number $\alpha_0$ as a whole
+number plus the inverse of another real number, and so on. We start with
+$\alpha_0 = \sqrt{d}$, and repeat
+\begin{equation}\label{eq:cf}
+a_j = \lfloor \alpha_j \rfloor, \qquad
+\alpha_{j+1} = \frac{1}{\alpha_j - a_j}.
+\end{equation}
+Here $\lfloor\cdot\rfloor$ rounds down. For $d = 13$,
+$\alpha_0 = 3.6056$, $a_0 = 3$, $\alpha_1 = 1/0.6056 = 1.6514$, $a_1 = 1$,
+$\alpha_2 = 1/0.6514 = 1.5352$, and so on.
+Computing with decimal fractions would accumulate rounding errors. But each
+$\alpha_j$ has the form
+\[
+\alpha_j = \frac{P_j + \sqrt{d}}{Q_j}
+\]
+with whole numbers $P_j$ and $Q_j$, and these can be computed exactly. We
+start with $P_0 = 0$, $Q_0 = 1$ and set
+\begin{equation}\label{eq:pq}
+a_j = \left\lfloor \frac{\lfloor\sqrt{d}\rfloor + P_j}{Q_j} \right\rfloor,
+\qquad
+P_{j+1} = a_j Q_j - P_j,
+\qquad
+Q_{j+1} = \frac{d - P_{j+1}^2}{Q_j}.
+\end{equation}
+\textbf{Why this works.} First, $Q_j$ divides $d - P_j^2$ for all $j$ (so
+that $Q_{j+1}$ is a whole number). This holds for $j = 0$ since $Q_0 = 1$.
+If it holds for $j$, then
+$d - P_{j+1}^2 = d - (a_jQ_j - P_j)^2 = (d - P_j^2) + Q_j(2a_jP_j - a_j^2Q_j)$,
+which is divisible by $Q_j$; hence $Q_{j+1}$ is a whole number, and
+$Q_jQ_{j+1} = d - P_{j+1}^2$. Second,
+\[
+\alpha_j - a_j = \frac{P_j + \sqrt{d} - a_jQ_j}{Q_j}
+= \frac{\sqrt{d} - P_{j+1}}{Q_j},
+\]
+so
+\[
+\alpha_{j+1} = \frac{Q_j}{\sqrt{d} - P_{j+1}}
+= \frac{Q_j(\sqrt{d} + P_{j+1})}{d - P_{j+1}^2}
+= \frac{P_{j+1} + \sqrt{d}}{Q_{j+1}}.
+\]
+Third, $\lfloor (P_j + \sqrt{d})/Q_j \rfloor
+= \lfloor (P_j + \lfloor\sqrt{d}\rfloor)/Q_j \rfloor$, because
+rounding down the numerator of a fraction with a whole denominator does not
+change the rounded-down value.
+
+The \emph{convergents} are the fractions $A/B$ obtained by cutting the
+expansion off after a few terms. With the recurrence
+\begin{equation}\label{eq:conv}
+x_{j+1} = a_j x_j + x_{j-1}, \qquad y_{j+1} = a_j y_j + y_{j-1},
+\end{equation}
+started with $x_{-1} = 0$, $y_{-1} = 1$ and $x_0 = 1$, $y_0 = 0$, the
+fractions $x_j/y_j$ approximate $\sqrt{d}$. (In the standard notation,
+$x_j/y_j$ is the convergent $A_{j-1}/B_{j-1}$.) For $d = 13$ they are
+$3/1$, $4/1$, $7/2$, $11/3$, $18/5$, \ldots. We combine the two numbers
+into
+\[
+\theta_j = x_j + y_j\sqrt{d},
+\]
+so $\theta_0 = 1$, $\theta_1 = 3 + \sqrt{13}$, $\theta_2 = 4 + \sqrt{13}$,
+$\theta_3 = 7 + 2\sqrt{13}$, and so on.
+
+\subsection{Two formulas}
+
+The program uses two properties of the numbers $\theta_j$. The source file
+states them as properties (1) and (2). We prove them here.
+\begin{align}
+\Nm(\theta_j) &= x_j^2 - d\,y_j^2 = (-1)^j\,Q_j, \label{eq:norm}\\
+\theta_{j+1} &= \theta_j\,\frac{P_{j+1} + \sqrt{d}}{Q_j}. \label{eq:mult}
+\end{align}
+\textbf{Proof.} The standard fact for continued fractions is
+\begin{equation}\label{eq:sqrtd}
+\sqrt{d} = \frac{x_j\alpha_j + x_{j-1}}{y_j\alpha_j + y_{j-1}}
+\qquad\text{for all } j \geq 0.
+\end{equation}
+For $j = 0$ the right side is $(1\cdot\sqrt{d} + 0)/(0\cdot\sqrt{d} + 1)$.
+If it holds for $j$, we insert $\alpha_j = a_j + 1/\alpha_{j+1}$ from
+\equref{eq:cf}:
+numerator $x_j a_j + x_{j-1} + x_j/\alpha_{j+1} = x_{j+1} + x_j/\alpha_{j+1}$
+and the same for the denominator with $y$. Multiplying the numerator and
+the denominator by $\alpha_{j+1}$ gives \equref{eq:sqrtd} for $j + 1$.
+
+Now clear the denominator in \equref{eq:sqrtd}:
+$\sqrt{d}\,y_j\alpha_j + \sqrt{d}\,y_{j-1} = x_j\alpha_j + x_{j-1}$, hence
+$\alpha_j(\sqrt{d}\,y_j - x_j) = x_{j-1} - y_{j-1}\sqrt{d}$, which says
+$-\alpha_j\theta_j' = \theta_{j-1}'$. Conjugating both sides (conjugation
+also maps $\alpha_j = (P_j + \sqrt{d})/Q_j$ to
+$\alpha_j' = (P_j - \sqrt{d})/Q_j$) gives
+\[
+\theta_{j-1} = -\alpha_j'\theta_j = \frac{\sqrt{d} - P_j}{Q_j}\,\theta_j.
+\]
+Replace $j$ by $j + 1$ and solve for $\theta_{j+1}$:
+\[
+\theta_{j+1} = \frac{Q_{j+1}}{\sqrt{d} - P_{j+1}}\,\theta_j
+= \frac{Q_{j+1}(\sqrt{d} + P_{j+1})}{d - P_{j+1}^2}\,\theta_j
+= \frac{P_{j+1} + \sqrt{d}}{Q_j}\,\theta_j,
+\]
+using $Q_jQ_{j+1} = d - P_{j+1}^2$. This is \equref{eq:mult}.
+For the norm, \equref{eq:normmult} and
+$\Nm(P_{j+1} + \sqrt{d}) = P_{j+1}^2 - d = -Q_jQ_{j+1}$ give
+\[
+\Nm(\theta_{j+1}) = \Nm(\theta_j)\,\frac{-Q_jQ_{j+1}}{Q_j^2}
+= -\Nm(\theta_j)\,\frac{Q_{j+1}}{Q_j}.
+\]
+With $\Nm(\theta_0) = 1 = Q_0$, induction gives \equref{eq:norm}. \qed
+
+The interpreter verifies both formulas, in exact integer arithmetic, for the
+first 40 steps for $d = 13$. (We also ran the same test, together with the
+periodicity statements of the following subsections (names, period, $P_m$),
+for every non-square $d$ from $2$ to $1999$.)
+\begin{pycode}
+>>> d, a0 = 13, 3
+>>> P, Q, ok = 0, 1, True
+>>> t = pell.reduced_ideals(d)
+>>> _, _, x, y = next(t)
+>>> for j in range(40):
+...   Pn = ((a0 + P) // Q) * Q - P
+...   _, _, x1, y1 = next(t)
+...   ok = ok and Q * x1 == x * Pn + y * d and Q * y1 == x + y * Pn
+...   P, Q, x, y = Pn, (d - Pn * Pn) // Q, x1, y1
+...   ok = ok and x * x - d * y * y == (-1)**(j + 1) * Q
+>>> ok
+True
+\end{pycode}
+The test multiplies \equref{eq:mult} by $Q_j$ to avoid fractions:
+$Q_j\,x_{j+1} = x_j P_{j+1} + d\,y_j$ and $Q_j\,y_{j+1} = x_j + y_j P_{j+1}$.
+
+\subsection{Units from the continued fraction}
+
+If $Q_j = 1$ for some $j > 0$, then \equref{eq:norm} says
+$\Nm(\theta_j) = \pm 1$, so $\theta_j$ is a unit, and its coefficients solve
+$x_j^2 - d\,y_j^2 = \pm 1$. This is how the continued fraction solves
+Pell's equation. We state without proof that the first $j = m > 0$ with
+$Q_m = 1$ gives the fundamental unit, $\varepsilon = \theta_m$ (this is the
+classical theorem of Lagrange, see \citealp{lenstra2002}). We also use that
+the pairs $(P_j, Q_j)$ with $j \geq 1$ are periodic with period $m$, and the
+numbers $Q_j$ are periodic from $j = 0$ on. (The pair at $j = 0$ is
+$(0, 1)$, but $P_m = a_0 > 0$, so $j = 0$ does not belong to the periodic
+part of the pairs. The reason for $P_m = a_0$ is given below.) We checked both
+statements numerically for every non-square $d$ from $2$ to $1999$. For the
+first statement we also compared, for the $1198$ of these values with
+$y_m < 200000$, the unit $\theta_m = x_m + y_m\sqrt{d}$ with a brute force
+search for smaller solutions of $x^2 - d\,y^2 = \pm 1$ and found none. In the
+example, $m = 5$ and
+$\theta_5 = 18 + 5\sqrt{13}$.
+
+\subsection{Reduced ideals}
+
+For each $j$ the continued fraction produces a set of numbers of $\ca$,
+\begin{equation}\label{eq:ideal}
+I_j = \{\,Q_j\,u + (P_j + \sqrt{d})\,v \;:\; u, v \text{ whole numbers}\,\}.
+\end{equation}
+It is the set of all combinations with whole-number weights of the two
+numbers $Q_j$ and $P_j + \sqrt{d}$. Because $Q_j$ is a whole number, adding
+$Q_j$ to $P_j$ does not change the set. Hence the pair
+$(Q_j,\; P_j \bmod Q_j)$ is a complete name for $I_j$. For $j = 0$ we get
+the pair $(1, 0)$, and $I_0 = \{u + \sqrt{d}\,v\} = \ca$, the whole ring.
+
+\textbf{$I_j$ is an ideal.} An \emph{ideal} of $\ca$ is a set $I$ that is
+closed under addition and under multiplication by every element of $\ca$.
+The set $I_j$ is closed under addition by construction. It is enough to
+check that multiplying the two generators by $\sqrt{d}$ stays inside $I_j$:
+$\sqrt{d}\,Q_j = Q_j(P_j + \sqrt{d}) - P_jQ_j$, and
+$\sqrt{d}\,(P_j + \sqrt{d}) = d + P_j\sqrt{d} = P_j(P_j + \sqrt{d})
++ (d - P_j^2)$. For $j \geq 1$ we have $d - P_j^2 = Q_{j-1}Q_j$, a multiple of
+$Q_j$, and for $j = 0$ it is $d\,Q_0$.
+
+\textbf{$I_j$ is the set of multiples of $\theta_j$.} The source file says
+that $I_j$ is the set of multiples of $\theta_j$ ``up to a rational factor''
+(or of its conjugate). This is not needed: the statement is exact,
+\begin{equation}\label{eq:principal}
+I_j = \theta_j\,\ca = \{\theta_j\,\xi : \xi \in \ca\}.
+\end{equation}
+We prove it by induction. For $j = 0$ it holds. Assume it for $j$, and
+multiply the two generators of $I_j$ by $(P_{j+1} + \sqrt{d})/Q_j$:
+\[
+Q_j \cdot \frac{P_{j+1} + \sqrt{d}}{Q_j} = P_{j+1} + \sqrt{d},
+\]
+\[
+(P_j + \sqrt{d})\,\frac{P_{j+1} + \sqrt{d}}{Q_j}
+= \frac{P_jP_{j+1} + d}{Q_j} + \frac{P_j + P_{j+1}}{Q_j}\sqrt{d}.
+\]
+Now $P_j + P_{j+1} = a_jQ_j$, and
+$d + P_jP_{j+1} = Q_jQ_{j+1} + P_{j+1}^2 + P_jP_{j+1}
+= Q_jQ_{j+1} + a_jQ_jP_{j+1}$. So the second product is
+\[
+Q_{j+1} + a_j\,(P_{j+1} + \sqrt{d}).
+\]
+The two products generate the same set of combinations as $Q_{j+1}$ and
+$P_{j+1} + \sqrt{d}$, which is $I_{j+1}$. Hence
+$I_{j+1} = \frac{P_{j+1} + \sqrt{d}}{Q_j}\,I_j$, and with
+\equref{eq:mult} and the assumption,
+$I_{j+1} = \frac{P_{j+1} + \sqrt{d}}{Q_j}\,\theta_j\,\ca
+= \theta_{j+1}\,\ca$. \qed
+
+Two consequences. First, $I_j = \ca$ holds if and only if $Q_j = 1$ (the
+pair $(1, 0)$ is the name of $\ca$, and $\theta_j\ca = \ca$ means that
+$\theta_j$ is a unit). Second, two ideals $I_j = \theta_j\ca$ and
+$I_k = \theta_k\ca$ are equal if and only if $\theta_j/\theta_k$ is a unit.
+Ideals of the form $\theta\ca$ are called \emph{principal}. The ideals
+$I_j$ that the continued fraction produces are called \emph{reduced} here. (We keep this name from the literature. How these ideals relate to the reduced ideals defined there is not needed in this document, see \citealp{lenstra2002}.)
+
+\subsection{The distance and the cycle}
+
+The program assigns a \emph{distance} to each $I_j$,
+\[
+\delta_j = \ln\theta_j .
+\]
+\equref{eq:mult} says that $\theta_{j+1}$ is $\theta_j$ times
+$(P_{j+1} + \sqrt{d})/Q_j$, so the distances increase by the logarithm of
+this factor. (They do increase: \equref{eq:conv} gives
+$\theta_{j+1} = a_j\theta_j + \theta_{j-1} > \theta_j$ for $j \geq 0$, with
+$\theta_{-1} = \sqrt{d} > 0$ and $a_j \geq 1$.) The program never computes
+the numbers $\theta_j$ in floating point. It adds up the logarithms of the
+factors, which stay small. \tabref{tab:d13} lists the first steps for
+$d = 13$. It is the table in the source file, reproduced by the interpreter:
+\begin{pycode}
+>>> for j, (ideal, delta, x, y) in zip(range(8), pell.reduced_ideals(13)):
+...   print(j, ideal, x, y, x * x - 13 * y * y, round(delta, 3))
+0 (1, 0) 1 0 1 0.0
+1 (4, 3) 3 1 -4 1.888
+2 (3, 1) 4 1 3 2.029
+3 (3, 2) 7 2 -3 2.654
+4 (4, 1) 11 3 4 3.083
+5 (1, 0) 18 5 -1 3.584
+6 (4, 3) 119 33 4 5.472
+7 (3, 1) 137 38 -3 5.613
+\end{pycode}
+\begin{table}
+\caption{The first reduced ideals for $d = 13$. The ideal $\mathcal{O}$ is
+  $(1,0)$. The step $j = 5$ returns to $\mathcal{O}$ with the fundamental
+  unit $\theta_5 = 18 + 5\sqrt{13}$.}
+\label{tab:d13}
+\begin{center}
+\begin{tabular}{@{}cllrr@{}}
+\toprule
+$j$ & $(Q_j, P_j \bmod Q_j)$ & $\theta_j$ & norm & $\delta_j$ \\
+\midrule
+0 & $(1,0)$ & $1 + 0\sqrt{13}$ & $1$ & $0.000$ \\
+1 & $(4,3)$ & $3 + 1\sqrt{13}$ & $-4$ & $1.888$ \\
+2 & $(3,1)$ & $4 + 1\sqrt{13}$ & $3$ & $2.029$ \\
+3 & $(3,2)$ & $7 + 2\sqrt{13}$ & $-3$ & $2.654$ \\
+4 & $(4,1)$ & $11 + 3\sqrt{13}$ & $4$ & $3.083$ \\
+5 & $(1,0)$ & $18 + 5\sqrt{13}$ & $-1$ & $3.584$ \\
+6 & $(4,3)$ & $119 + 33\sqrt{13}$ & $4$ & $5.472$ \\
+7 & $(3,1)$ & $137 + 38\sqrt{13}$ & $-3$ & $5.613$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+After $m = 5$ steps we are back at $(1, 0)$. The source file's table agrees
+with the numbers computed here in every entry.
+
+\textbf{The cycle.} Let $m$ be the first index $> 0$ with $Q_m = 1$, and
+$\varepsilon = \theta_m$ the fundamental unit. For all $j \geq 0$, the
+names repeat, $(Q_{j+m}, P_{j+m} \bmod Q_{j+m}) = (Q_j, P_j \bmod Q_j)$,
+and
+\begin{equation}\label{eq:shift}
+\theta_{j+m} = \varepsilon\,\theta_j, \qquad
+\delta_{j+m} = \delta_j + R'.
+\end{equation}
+To see \equref{eq:shift}, recall that the continued fraction state
+$(P_{j+1}, Q_j)$ determines all later steps by \equref{eq:pq}, and the
+periodicity of the pairs $(P_j, Q_j)$ for $j \geq 1$ gives
+$(P_{j+m+1}, Q_{j+m}) = (P_{j+1}, Q_j)$ for all $j \geq 0$. (At $j = 0$
+this is $(P_{m+1}, Q_m) = (a_0, 1) = (P_1, Q_0)$, because
+$P_m = a_0$ and $P_{m+1} = a_mQ_m - P_m = 2a_0 - a_0$. Why $P_m = a_0$:
+$d - P_m^2 = Q_{m-1}Q_m = Q_{m-1} > 0$ gives $P_m < \sqrt{d}$. The classical
+fact that the complete quotients $(P_j + \sqrt{d})/Q_j$ with $j \geq 1$ are
+\emph{reduced}, which means that their conjugates lie between $-1$ and $0$,
+gives $-Q_j < P_j - \sqrt{d} < 0$ for $j \geq 1$. With $Q_m = 1$ this is
+$\sqrt{d} - 1 < P_m < \sqrt{d}$, so $P_m = \lfloor\sqrt{d}\rfloor = a_0$. We
+state the classical fact without proof and checked the inequality for all
+$d < 2000$.) By
+\equref{eq:mult}, the ratio $\theta_{j+1}/\theta_j$ depends only on
+$(P_{j+1}, Q_j)$. So $\theta_{j+m+1}/\theta_{j+m} = \theta_{j+1}/\theta_j$
+for all $j \geq 0$, and therefore
+$\theta_{j+m}/\theta_j = \theta_m/\theta_0 = \varepsilon$ for all $j$.
+Taking logarithms gives the second equation. Consequently the ideals form
+a closed cycle of $m$ different ideals,
+$I_0, I_1, \ldots, I_{m-1}, I_m = I_0, \ldots$, and the distance increases
+by $R'$ with every round. We say that the cycle has the
+\emph{circumference} $R'$. All $m$ ideals of one round are different: if
+$I_j = I_k$ with $0 \leq j < k < m$, then $\theta_k/\theta_j$ would be a unit
+with $1 < \theta_k/\theta_j < \theta_m/\theta_0 = \varepsilon$ (the
+$\theta$'s increase), which contradicts the minimality of $\varepsilon$.
+For $d = 2$ the cycle has only one ideal, $\ca$ itself ($m = 1$). In
+general the cycle can have exponentially many ideals $m$, which is why walking around it is not an efficient algorithm, and why
+we need a quantum computer to find $R'$ without walking.
+
+\subsection{The common definition of the distance}
+
+One common definition of the distance of a principal ideal $\theta\ca$ in the
+literature is $\tfrac12\ln|\theta/\theta'|$, which differs from the
+program's distance. The two are related by
+\[
+\tfrac12\ln\left|\frac{\theta_j}{\theta_j'}\right|
+= \tfrac12\ln\frac{\theta_j^2}{|\Nm(\theta_j)|}
+= \ln\theta_j - \tfrac12\ln Q_j = \delta_j - \tfrac12\ln Q_j,
+\]
+using $\theta_j\theta_j' = \Nm(\theta_j) = \pm Q_j$ from \equref{eq:norm}.
+Writing $\tilde\delta_j$ for the common distance, we get
+$\tilde\delta_j = \delta_j - \tfrac12\ln Q_j$. The program's distance is
+therefore not the common one, but the difference $\tfrac12\ln Q_j$ depends
+only on the ideal. Both versions satisfy the statement that matters for
+the algorithm,
+\[
+I_{j+m} = I_j, \qquad \delta_{j+m} = \delta_j + R',
+\qquad \tilde\delta_{j+m} = \tilde\delta_j + R',
+\]
+since $Q_{j+m} = Q_j$ by \equref{eq:shift}. The periodic function of the next
+section can be built with either distance, and its period is $R'$ in both
+cases. The two functions are not identical, they place the ideals of the
+cycle at slightly different distances. For $\mathcal{O}$ both distances are
+$0$, and we only need the period. \tabref{tab:d13} shows $\delta_j$.
+
+The interpreter shows \equref{eq:shift} for $d = 13$: the distances of the
+ideals of the second round are those of the first round plus
+$R' = 3.5843$.
+\begin{pycode}
+>>> import math
+>>> dl = [t[1] for t, _ in zip(pell.reduced_ideals(13), range(12))]
+>>> [round(dl[j + 5] - dl[j], 4) for j in range(7)]
+[3.5843, 3.5843, 3.5843, 3.5843, 3.5843, 3.5843, 3.5843]
+>>> round(math.log(18 + 5 * math.sqrt(13)), 4)
+3.5843
+\end{pycode}
+
+
+%=================================================================
+\section{A Periodic Function on the Cycle of Ideals}
+\label{sec:h}
+
+\subsection{The function $h(x)$}
+
+Order finding uses the function $a^x \bmod N$, which repeats after the order
+$r$ of $a$. We need a function whose period is $R'$. The cycle of ideals
+provides one. Imagine that we walk around the cycle: we start at $\ca$ with
+distance $0$, and after a walk of length $x$ we are at the last ideal that
+we have passed, plus a remainder. For a real number $x \geq 0$, let $I_j$ be
+the ideal with the largest index $j$ for which $\delta_j \leq x$. Then
+\begin{equation}\label{eq:h}
+h(x) = \bigl(I_j,\; x - \delta_j\bigr).
+\end{equation}
+The value consists of the name of the ideal $I_j$ (a pair of whole numbers)
+and the real number $x - \delta_j$, which is at least $0$ and smaller than
+$\delta_{j+1} - \delta_j$. For $d = 13$ we have, from \tabref{tab:d13},
+$h(0) = (\ca, 0)$, $h(1) = (\ca, 1)$, $h(2) = ((4,3), 0.112)$, since
+$\delta_1 = 1.888 \leq 2 < \delta_2$, and so on.
+
+\textbf{$R'$ is a period, and the smallest one.} For $x \geq 0$ and the
+index $j$ for $x$, the index for $x + R'$ is $j + m$, by \equref{eq:shift}
+($\delta_{j+m} = \delta_j + R'$, and the $\delta$'s increase). Hence
+$h(x + R') = (I_{j+m},\; x + R' - \delta_{j+m}) = (I_j,\; x - \delta_j)
+= h(x)$. Conversely, let $p > 0$ be any period, $h(x + p) = h(x)$ for all
+$x \geq 0$. Then $h(p) = h(0) = (\ca, 0)$, so $p = \delta_i$ for an index
+$i$ with $I_i = \ca$. This means that $\theta_i$ is a unit larger than $1$,
+hence $\theta_i = \varepsilon^n$ with $n \geq 1$, and $p = nR'$. So every
+period is a multiple of $R'$, and $R'$ is the smallest. This is the
+property that period finding needs. (We use that all units larger than $1$
+are powers of $\varepsilon$, which we stated without proof in
+\secref{sec:math}.)
+
+\subsection{The grid version $f(k)$}
+
+A register of qubits holds a whole number $k$, not a real number $x$. The
+program evaluates $h$ on a grid. With $N$ grid points per unit of distance
+(the flag \PY{--grid}), the point $x = k/N$ belongs to the whole number $k$.
+We also round the second component down to a multiple of $1/N$. Let $I_j$ be the ideal
+with the largest index $j$ for which $N\delta_j \leq k$. Then
+\begin{equation}\label{eq:f}
+f(k) = \bigl(I_j,\; \lfloor k - N\delta_j \rfloor\bigr).
+\end{equation}
+This is $h(k/N)$ with the second component measured in grid units and
+rounded down. The period of $h$ is $R'$, so the \emph{period of $f$ would be}
+\[
+S = N R'
+\]
+grid points. For $d = 13$ and $N = 2$ we get $S = 2 \cdot 3.5843 = 7.1686$.
+This is not a whole number, and there is no way around it: $R'$ is
+irrational (it is the logarithm of an algebraic number $\varepsilon \neq 1$,
+and we do not prove this here), so for no choice of $N$ is $S$ a whole number.
+\tabref{tab:f13} lists $f(k)$ for the first values of $k$.
+\begin{table}
+\caption{The function $f(k)$ for $d = 13$ and $N = 2$. The second row is
+  the name of the ideal ($\mathcal{O}$ is $(1,0)$), the third row is the
+  rounded distance to it, in grid units.}
+\label{tab:f13}
+\begin{center}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccccccccccccc@{}}
+\toprule
+$k$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11 & 12 & 13 \\
+\midrule
+ideal & $\mathcal{O}$ & $\mathcal{O}$ & $\mathcal{O}$ & $\mathcal{O}$ & $(4,3)$ & $(3,1)$ & $(3,2)$ & $(4,1)$ & $\mathcal{O}$ & $\mathcal{O}$ & $\mathcal{O}$ & $(4,3)$ & $(3,1)$ & $(3,2)$ \\
+dist & 0 & 1 & 2 & 3 & 0 & 0 & 0 & 0 & 0 & 1 & 2 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+The values follow \equref{eq:f}. For $k = 3$: $2\delta_1 = 3.776 > 3$, so we
+are still at $\ca$, with distance $\lfloor 3 - 0\rfloor = 3$. For $k = 4$:
+$2\delta_1 = 3.776 \leq 4 < 2\delta_2 = 4.058$, so the ideal is $(4,3)$ with
+distance $\lfloor 4 - 3.776\rfloor = 0$. The ideal $\ca$ is back at $k = 8$,
+because $2\delta_5 = 7.169 \leq 8$ and the distance is
+$\lfloor 8 - 7.169 \rfloor = 0$. This is the table of the source file,
+which agrees with the computed one.
+
+\subsection{Almost periodic}
+\label{sec:almost}
+
+If $S$ were a whole number, we would have $f(k + S) = f(k)$ for all $k$.
+With $S = 7.1686$ this cannot be: $k + S$ is not a grid point. Consider all
+the places where one particular value is taken. The value $(I_j, t)$ is
+taken when $t \leq k - N\delta_j - nS < t + 1$ in some round $n$ (the
+$nS$ accounts for the distance walked in $n$ earlier rounds), as long as the
+next ideal has not started yet. The half-open interval of length $1$ contains
+exactly one whole number. So, apart from the rounds in which the next ideal
+starts inside the interval, the value is taken once per round, at
+\begin{equation}\label{eq:beatty}
+k_n = \lceil nS + s \rceil, \qquad s = N\delta_j + t,
+\end{equation}
+that is, at the whole number just above $nS + s$ (or at $nS + s$ itself).
+Write $k_n = nS + s + \varepsilon_n$ with an error $0 \leq \varepsilon_n < 1$.
+(The Greek letter $\varepsilon$ is also the fundamental unit. We use
+$\varepsilon_n$ with an index only for the rounding error.) The positions are
+\emph{almost} equally spaced, with an error that never exceeds one grid
+point. The interpreter shows this for two values:
+\begin{pycode}
+>>> f = pell.make_f(13, 2, 64)
+>>> for k in range(14):
+...   print(k, f[k][0], f[k][1])
+0 (1, 0) 0
+1 (1, 0) 1
+2 (1, 0) 2
+3 (1, 0) 3
+4 (4, 3) 0
+5 (3, 1) 0
+6 (3, 2) 0
+7 (4, 1) 0
+8 (1, 0) 0
+9 (1, 0) 1
+10 (1, 0) 2
+11 (4, 3) 0
+12 (3, 1) 0
+13 (3, 2) 0
+>>> S = 2 * math.log(18 + 5 * math.sqrt(13))
+>>> round(S, 4)
+7.1686
+>>> [k for k in range(64) if f[k] == ((1, 0), 0)]
+[0, 8, 15, 22, 29, 36, 44, 51, 58]
+>>> [math.ceil(n * S) for n in range(9)]
+[0, 8, 15, 22, 29, 36, 44, 51, 58]
+>>> [round(n * S, 2) for n in range(9)]
+[0.0, 7.17, 14.34, 21.51, 28.67, 35.84, 43.01, 50.18, 57.35]
+>>> [k for k in range(64) if f[k] == ((1, 0), 3)]
+[3, 18, 25, 32, 39, 61]
+>>> [(round(n * S + 3, 2), round(n * S + 2 * dl[1], 2)) for n in range(8)]
+[(3.0, 3.78), (10.17, 10.94), (17.34, 18.11), (24.51, 25.28), (31.67, 32.45), (38.84, 39.62), (46.01, 46.79), (53.18, 53.96)]
+\end{pycode}
+The value $(\ca, 0)$ is taken at $k = 0$ and at $k = 8, 15, 22, 29, 36, 44, 51, 58$ for
+$k < 64$, the numbers $\lceil nS \rceil$ for $n = 1, \ldots, 8$. The value
+$(\ca, 3)$ lives in the half-open interval from $nS + 3$ to
+$nS + 3.776$ (the end is where the next ideal starts). The interval for
+$n = 1$ is $[10.17, 10.94)$ and has no whole number in it, so $f(11) \neq
+(\ca, 3)$. In fact, $f(11) = ((4,3), 0)$. The next
+appearances are at $18, 25, 32, 39$, then at $61$ (the interval for $n = 6$ is
+$[46.01, 46.79)$ and has no whole number either). Both statements agree with the comments in the source file: ``$f(0)$ is found
+again at $k = 8, 15, 22, 29, 36, 44, \ldots$'' and ``$f(3) = (\mathcal{O}, 3)$ is
+found again at $k = 18, 25, 32, \ldots$ but not at $k = 11$''.
+
+The source comment says that $f(k) = f(k + [lS])$ holds ``for most $k$, but
+not for all''. In terms of \equref{eq:beatty} this means that for each
+value, the positions $k_n$ are $\lceil nS + s\rceil$ and not
+$k_0 + \lceil nS\rceil$: the rounding error $\varepsilon_n$ differs from
+round to round, and some positions are missing. The quantum Fourier
+transform tolerates this, as we see next.
+
+%=================================================================
+\section{The Algorithm Step by Step}
+\label{sec:algo}
+
+\subsection{Parameters of the running example}
+
+The program takes four numbers: $d$, the grid $N$, the number $n$ of qubits
+of the QFT (the flag \PY{--nbits}), and the maximum number of tries. We write
+$q = 2^n$ for the size of the QFT. The running example uses
+\[
+d = 13, \qquad N = 2, \qquad n = 8, \qquad q = 256,
+\]
+with $R' = 3.5843$, $S = 7.1686$, and $q/S = 35.71$. The program needs
+$2n - 1$ qubits for the QFT register and the ancilla register of the
+lookup, and a few for the value of $f$: three qubits for the number of the
+ideal (the table contains five different ideals) and two for the distance,
+which is at most $3$ here. In total $8 + 7 + 3 + 2 = 20$ qubits.
+
+\subsection{Steps 0 to 2: the function in superposition}
+
+\textbf{Step 0 (classical).} Compute the table $f(0), \ldots, f(q - 1)$ with
+\equref{eq:f}, by walking along the cycle of ideals.
+
+\textbf{Step 1.} Put the first register of $n$ qubits into an equal
+superposition of all $k < q$ with Hadamard gates, and keep a second
+register at $\ket{0}$:
+\[
+\frac{1}{\sqrt{q}}\sum_{k=0}^{q-1}\ket{k}\ket{0}.
+\]
+\textbf{Step 2.} Compute $f$ into the second register, $\ket{k}\ket{0} \to
+\ket{k}\ket{f(k)}$:
+\[
+\ket{\psi_2} = \frac{1}{\sqrt{q}}\sum_{k=0}^{q-1}\ket{k}\ket{f(k)}.
+\]
+In words, we write the term $\ket{k}\ket{f(k)}$ once per $k$ and add them
+up. Terms with the same value in the second register can be collected. For a
+value $v$ of $f$, let
+\[
+F_v = \{\,k < q : f(k) = v\,\}, \qquad T_v = |F_v|
+\]
+be the set of its positions (its \emph{fiber}) and the size. Then
+\[
+\ket{\psi_2} = \sum_v \sqrt{\frac{T_v}{q}}\;\ket{F_v}\ket{v},
+\qquad
+\ket{F_v} = \frac{1}{\sqrt{T_v}}\sum_{k \in F_v}\ket{k}.
+\]
+For $d = 13$ and $q = 256$ there are nine values. The interpreter lists
+them with their sizes and the first positions:
+\begin{pycode}
+>>> f = pell.make_f(13, 2, 256)
+>>> groups = {}
+>>> for k, v in enumerate(f):
+...   groups.setdefault(v, []).append(k)
+>>> for v, ks in groups.items():
+...   print(v, len(ks), ks[:7])
+((1, 0), 0) 36 [0, 8, 15, 22, 29, 36, 44]
+((1, 0), 1) 36 [1, 9, 16, 23, 30, 37, 45]
+((1, 0), 2) 36 [2, 10, 17, 24, 31, 38, 46]
+((1, 0), 3) 26 [3, 18, 25, 32, 39, 61, 68]
+((4, 3), 0) 11 [4, 11, 47, 54, 90, 97, 133]
+((3, 1), 0) 36 [5, 12, 19, 26, 33, 40, 48]
+((3, 2), 0) 31 [6, 13, 20, 27, 34, 42, 49]
+((4, 1), 0) 35 [7, 14, 21, 28, 35, 43, 50]
+((3, 1), 1) 9 [41, 84, 120, 127, 163, 170, 206]
+>>> sum(len(ks) for ks in groups.values())
+256
+\end{pycode}
+Each value is taken 9 to 36 times. If we \emph{measured} the second register
+and found $v$, the first register would be left in the state $\ket{F_v}$:
+an equal superposition of an almost periodic list of positions with spacing
+$S$. We do not have to measure. Measuring the second register does not change
+the probabilities of a later measurement of the first register (the two
+registers are not touched by the same gates afterwards), so the program
+simply leaves the second register alone, and sums its values out when it
+computes the probabilities. The two ways give the same result. This is the
+same argument as in order finding.
+
+\subsection{Step 3: the inverse QFT}
+
+The inverse QFT on the first register maps
+\[
+\ket{k} \;\to\; \frac{1}{\sqrt{q}}\sum_{c=0}^{q-1} e^{-2\pi\iu\, ck/q}\ket{c}.
+\]
+(The sign of the exponent does not matter for what follows, because we only
+need probabilities.) Applied to $\ket{F_v}$ it gives the amplitude
+\begin{equation}\label{eq:amp}
+\langle c | \mathrm{QFT}^{-1} | F_v\rangle
+= \frac{1}{\sqrt{q\,T_v}}\,A_v(c), \qquad
+A_v(c) = \sum_{k \in F_v} e^{-2\pi\iu\,ck/q}.
+\end{equation}
+The probability of measuring $c$ in the first register, with the second
+register summed out, is the sum over the values $v$ of the probability $T_v/q$ of
+the value times the probability $|A_v(c)|^2/(q\,T_v)$ of $c$ in the state
+$\ket{F_v}$:
+\begin{equation}\label{eq:pc}
+P(c) = \sum_v \frac{T_v}{q}\cdot\frac{|A_v(c)|^2}{q\,T_v}
+= \frac{1}{q^2}\sum_v |A_v(c)|^2 .
+\end{equation}
+We can check this formula against the circuit in \secref{sec:code}. Two
+things follow at once. For $c = 0$ all phases are $1$ and $A_v(0) = T_v$, so
+$P(0) = \sum_v T_v^2/q^2$. For $d = 13$ this is $8248/65536 =
+0.1259$. The interpreter confirms it:
+\begin{pycode}
+>>> sum(len(ks)**2 for ks in groups.values())
+8248
+>>> sum(len(ks)**2 for ks in groups.values()) / 256**2
+0.1258544921875
+\end{pycode}
+And, since $\sum_c |A_v(c)|^2 = q\,T_v$ (Parseval, or: the QFT preserves
+length), the probabilities sum to $1$.
+
+\textbf{Why the probability concentrates.} Take one fiber, with positions
+$k_n = nS + s + \varepsilon_n$ from \equref{eq:beatty}, $n = 0, \ldots, T - 1$.
+(This is a fiber without gaps. Real fibers skip rounds, for example the fiber of
+$(\ca, 3)$ above is at $3, 18, 25, 32, 39, 61$, which are the rounds
+$n = 0, 2, 3, 4, 5, 8$. Then the sum runs over this subset of the $n$. The
+peaks are at the same places and lower.) Then
+\[
+A(c) = e^{-2\pi\iu\,cs/q}\sum_{n=0}^{T-1}
+e^{-2\pi\iu\,c\,nS/q}\; e^{-2\pi\iu\,c\,\varepsilon_n/q}.
+\]
+The factor in front has absolute value $1$. This is the ``offset only
+contributes a global phase'' of the source. For the idealized sum with all
+$\varepsilon_n = 0$ below, the unknown start $s$ of the fiber disappears from
+$|A(c)|^2$. In general $s$ changes the rounding errors $\varepsilon_n$ and so
+changes $|A(c)|^2$ slightly, which is why different fibers have slightly
+different peak shapes. Different fibers do not interfere
+since their second-register states $\ket{v}$ are orthogonal. If all $\varepsilon_n$
+were $0$, the sum would be a geometric sum with ratio
+$r = e^{-2\pi\iu\,cS/q}$,
+\[
+A_0(c) = \sum_{n=0}^{T-1} r^n, \qquad |A_0(c)| =
+\left|\frac{\sin(\pi\,cST/q)}{\sin(\pi\,cS/q)}\right|.
+\]
+This is as large as $T$ if $cS/q$ is close to a whole number $k$, because then
+all $T$ phases are close to $1$ and add up, and it is small otherwise, because
+the phases go around the circle and cancel. So $A_0$ has peaks at
+\begin{equation}\label{eq:peaks}
+c \approx k\,\frac{q}{S}, \qquad k = 0, 1, 2, \ldots
+\end{equation}
+The rounding errors $\varepsilon_n$ add a phase
+$e^{-2\pi\iu\,c\,\varepsilon_n/q}$ to term $n$. For $|\varepsilon_n| < 1$,
+the difference to $1$ is at most $2\pi c/q$ for each term, because
+$|e^{\iu\phi} - 1| \leq |\phi|$. Hence
+$|A(c) - A_0(c)| \leq 2\pi\,(c/q)\,T$. Compare this with the peak height $T$:
+for peaks with $c \ll q/(2\pi)$, that is, small $k$, the rounding is
+negligible. For larger $c$ the phases can differ by up to $\pi$ (at
+$c = q/2$), so the bound says nothing, and the peaks are lower. We can be more precise
+if the errors $\varepsilon_n$ are spread evenly between $0$ and $1$ (this is
+an assumption, which is plausible for an irrational $S$ and many terms, and is not
+proven here). Then at a peak $c \approx kq/S$ all other phases equal $1$ and
+the sum of the extra phases averages to
+\[
+\int_0^1 e^{-2\pi\iu\,c\,\varepsilon/q}\,d\varepsilon
+= e^{-\iu\pi c/q}\,\frac{\sin(\pi c/q)}{\pi c/q},
+\]
+so that the peak probability is reduced by $\sinc^2(\pi c/q)$,
+where $\sinc(z) = \sin z/z$. At $c = kq/S$ the argument is $\pi k/S$.
+\tabref{tab:sinc} compares this prediction with the exact probabilities
+of the example. We sum the probability in a window of $\pm 3$ around each
+peak, because the peaks are not exactly at a whole number $c$, and compare the
+sums with the mass of the window around $c = 0$ times $\sinc^2$.
+\begin{table}
+\caption{Probability in a window $\pm 3$ around $c = kq/S$ for $d = 13$,
+  $N = 2$, $q = 256$ (exact, from the circuit), and the prediction from the
+  assumption of evenly spread rounding errors.}
+\label{tab:sinc}
+\begin{center}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$k$ & $kq/S$ & mass in $\pm 3$ & $\operatorname{sinc}^2$ & prediction \\
+\midrule
+0 & 0.00 & 0.1266 & 1.000 & 0.1266 \\
+1 & 35.71 & 0.1170 & 0.938 & 0.1187 \\
+2 & 71.42 & 0.0949 & 0.769 & 0.0973 \\
+3 & 107.13 & 0.0720 & 0.541 & 0.0685 \\
+4 & 142.85 & 0.0492 & 0.315 & 0.0398 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+The agreement is within a few per cent for the first three peaks, and
+the fourth peak is higher than predicted (the assumption fits worse if the
+phases spread over half a circle). The fall of the peak heights with $k$ is
+therefore a consequence of the rounding of $f$. It is also the reason why
+the grid must not be too coarse relative to the circumference $R'$: the
+reduction $\sinc^2(\pi k/S)$ depends on $S = N R'$ and not on $q$, so $S$ must
+be large enough that the first few $k$ have $\sinc^2$ near $1$. All peaks are in the
+spectrum, but the high ones are weak.
+
+\textbf{A small exact example.} Take $q = 32$, instead of $256$,
+and the fiber of the value $(\ca, 0)$, whose positions $0, 8, 15, 22, 29$ are
+the first five from the list above. Now $q/S = 32/7.1686 = 4.46$, and the
+peaks of $|A(c)|^2$ should be near $c = 4.46, 8.93, 13.39, \ldots$.
+The interpreter computes the sum for $c = 0, \ldots, 31$ directly.
+\begin{pycode}
+>>> import numpy as np
+>>> ks = [0, 8, 15, 22, 29]
+>>> amp = [abs(sum(np.exp(-2j * np.pi * c * k / 32) for k in ks))**2 for c in range(32)]
+>>> print([round(float(a), 2) for a in amp[:16]])
+[25.0, 0.3, 0.72, 1.89, 9.83, 6.21, 0.06, 0.41, 1.0, 18.51, 3.12, 3.16, 4.17, 8.74, 8.11, 0.78]
+>>> print([round(float(a), 2) for a in amp[16:]])
+[1.0, 0.78, 8.11, 8.74, 4.17, 3.16, 3.12, 18.51, 1.0, 0.41, 0.06, 6.21, 9.83, 1.89, 0.72, 0.3]
+>>> round(float(sum(amp)), 2)
+160.0
+\end{pycode}
+\tabref{tab:fiber} lists the first half. There is a peak of height $25 = 5^2$ at $c = 0$
+(five terms, all phases $1$), and the others are near the predicted places:
+$c = 4$ and $5$ (around $4.46$), $c = 9$ (for $8.93$, with
+$|A|^2 = 18.51$), and $c = 13, 14$ (around $13.39$). The sum of all 32 values is
+$160 = q\,T$, as Parseval says. The five points are of course
+too few to make peaks sharp. For the $T = 36$ positions of the same value in the
+$q = 256$ example, the peaks are much narrower in relation to $q$.
+\begin{table}
+\caption{$|A(c)|^2$ for the five positions $0, 8, 15, 22, 29$ and $q = 32$.
+  The second half is the mirror image: $|A(32 - c)|^2 = |A(c)|^2$.}
+\label{tab:fiber}
+\begin{center}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$c$ & $|A(c)|^2$ & $c$ & $|A(c)|^2$ \\
+\midrule
+0 & 25.00 & 9 & 18.51 \\
+1 & 0.30 & 10 & 3.12 \\
+2 & 0.72 & 11 & 3.16 \\
+3 & 1.89 & 12 & 4.17 \\
+4 & 9.83 & 13 & 8.74 \\
+5 & 6.21 & 14 & 8.11 \\
+6 & 0.06 & 15 & 0.78 \\
+7 & 0.41 & 16 & 1.00 \\
+8 & 1.00 & & \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\subsection{Step 4: the measurement for $d = 13$}
+
+We measure the first register and get a number $c$ with the probability
+$P(c)$ from \equref{eq:pc}. For $d = 13$, $N = 2$, $q = 256$, the values with
+$P(c) > 0.02$ are listed in \tabref{tab:peaklist}. For each of these
+results the program prints $c$, the ratio $c/q$ (labelled ``phase''), and the
+probability. The second column of the table, $cS/q$, is not printed. It
+should be near a whole number if $c$ is near a peak.
+\begin{table}
+\caption{The likely results $c$ ($P(c) > 0.02$) for $d = 13$, $N = 2$,
+  $q = 256$.}
+\label{tab:peaklist}
+\begin{center}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+$c$ & $c\,S/q$ & $P(c)$ \\
+\midrule
+0 & 0.00 & 0.126 \\
+36 & 1.01 & 0.092 \\
+71 & 1.99 & 0.049 \\
+72 & 2.02 & 0.032 \\
+107 & 3.00 & 0.066 \\
+113 & 3.16 & 0.045 \\
+143 & 4.00 & 0.045 \\
+149 & 4.17 & 0.066 \\
+184 & 5.15 & 0.032 \\
+185 & 5.18 & 0.049 \\
+220 & 6.16 & 0.092 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+We see peaks at $c = 0$ ($k = 0$), $c = 36$ ($k = 1$, $35.71$),
+$c = 71, 72$ ($k = 2$, $71.42$), $c = 107$ ($k = 3$, $107.13$), and
+$c = 143$ ($k = 4$, $142.85$). The remaining numbers are mirror images:
+$220 = 256 - 36$, $185 = 256 - 71$, $184 = 256 - 72$, $149 = 256 - 107$,
+$113 = 256 - 143$.
+
+\textbf{The symmetry $c \leftrightarrow q - c$.} The function $f$ has values
+that are tuples, and the indicator function of a fiber is a list of $0$ and
+$1$, so the sum $A_v(c)$ is a Fourier transform of a \emph{real} sequence.
+Since $k$ is a whole number, $e^{-2\pi\iu(q - c)k/q} = e^{2\pi\iu ck/q}\,e^{-2\pi\iu k}
+= \overline{e^{-2\pi\iu ck/q}}$, so $A_v(q - c) = \overline{A_v(c)}$ and
+$P(q - c) = P(c)$. A peak at $kq/S$ is therefore always accompanied by a
+peak at $q - kq/S$, the ``negative frequency $-k$''. There is a subtlety
+that the source file glosses over. The program folds each result
+$c > q/2$ to $q - c$ and treats the result as ``$k$ times $q/S$''. This is right for
+the mirror images of the peaks with $k \leq S/2$ (the peak and its
+mirror are the numbers in the same row of the table: $185$ for $71$). But a
+genuine peak with $k > S/2$ lies above $q/2$, for example $c = 143 \approx
+4q/S$ for $S = 7.17$. It folds to $113 = 3.16\,q/S$, which is
+not near a multiple of $q/S$, because $q - kq/S = (S - k)\,q/S$ and $S - k$ is
+not a whole number. So the two peaks with $k = 4$, which together carry
+$0.0896$ of the probability, cannot be used by the post-processing. They are
+not harmful, since the checks in Steps~5 and~6 reject wrong candidates, but
+they are wasted. For a whole number $S$ the problem would not exist.
+
+\subsection{Step 5: two measurements and a continued fraction}
+\label{sec:step5}
+
+\textbf{Why one result is not enough.} A result near a peak gives
+$c/q \approx k/S$ for a whole number $k$ that we do not know. Many pairs
+$(k, S)$ have the same ratio. In order finding, the denominator of the
+fraction $c/q \approx k/r$ gives $r$, because $r$ is a whole number. Here $S$ is not,
+so $c/q$ does not have a denominator that reveals $S$.
+
+\textbf{Two results.} Run steps 1 to 4 twice and call the results $c_1$ and
+$c_2$, with $c_1 \approx k\,q/S$ and $c_2 \approx l\,q/S$. Then
+$S$ cancels in the ratio:
+\[
+\frac{c_1}{c_2} \approx \frac{k}{l}.
+\]
+If we find the fraction $k/l$, we find $S \approx kq/c_1$. The numbers $k$
+and $l$ are small whole numbers (after the folding of the previous
+paragraph, at most about $S/2$), and the best fractions with small
+denominators for a given number are the \emph{convergents} of its continued
+fraction expansion. For a fraction $c_1/c_2$ the expansion is the Euclidean
+algorithm. The classical \emph{theorem of Legendre} (stated without proof):
+\emph{if $\bigl|x - a/b\bigr| < 1/(2b^2)$ for whole numbers $a, b$ without
+common factor, then $a/b$ is a convergent of $x$.}
+
+\textbf{When does it work?} Write $c_1 = kq/S + e_1$ and $c_2 = lq/S + e_2$,
+where $e_1, e_2$ are the distances of the measured whole numbers to the exact
+peaks. Then
+\[
+c_1\,l - c_2\,k = l\,e_1 - k\,e_2,
+\qquad\text{so}\qquad
+\left|\frac{c_1}{c_2} - \frac{k}{l}\right|
+= \frac{|l\,e_1 - k\,e_2|}{c_2\,l}.
+\]
+Suppose that $|e_1|, |e_2| \leq 1/2$, which holds if the measured
+$c$ is the whole number nearest to the peak. The right side is at most
+$(k + l)/(2c_2\,l)$, and Legendre's criterion for $x = c_1/c_2$ and $a/b = k/l$
+asks that this is smaller than $1/(2l^2)$:
+\[
+\frac{k + l}{2\,c_2\,l} < \frac{1}{2l^2}
+\iff l\,(k + l) < c_2 .
+\]
+With $c_2 \geq l\,q/S - 1/2$, this holds if
+\begin{equation}\label{eq:legendre}
+k + l + \frac{1}{2l} < \frac{q}{S}.
+\end{equation}
+If $k, l \leq S/2$, we have $k + l \leq S$, and \equref{eq:legendre}
+holds when $q > S^2 + S/2$ or so. This is the argument that the source file
+sketches (``this is the same argument as in order finding''), with two
+differences. First, the measured $c$ is not always the nearest whole number
+to the peak, since the peaks have a width and are shifted by the rounding of $f$
+(the probability at the neighbors of the peak is not small, see
+\tabref{tab:peaklist}: $c = 71$ and $72$ have $0.049$ and $0.032$). So some margin is
+needed. The source file asks for $q > 3S^2$, and uses $\sqrt{q/3}$ as an
+upper limit for $k$, $l$, and $S$. We could not
+derive the factor $3$. It is a safety margin, not a result. In experiments
+(\secref{sec:checks}) the algorithm works from about $q > S^2$ on if the
+cutoff is relaxed, and with the cutoff $\sqrt{q/3}$ it works from about
+$q > 3(S - 1)^2$ on. Second, Legendre's criterion needs $k/l$ to be in
+lowest terms. If $k$ and $l$ have a common factor $g$, the convergent is
+$(k/g)/(l/g)$, and the candidate period $(k/g)\,q/c_1 \approx S/g$ is wrong. The
+program does not detect this, but it never accepts it, because the check of
+Step~6 rejects a candidate that is not a period. Then it draws another pair.
+
+\textbf{The example.} In the run of \secref{sec:code} the program measures
+$c_1 = 107$ and $c_2 = 36$, so $c_1/c_2 = 107/36 = 2.972\ldots$. The
+Euclidean algorithm gives
+\[
+107 = 2\cdot 36 + 35, \qquad 36 = 1\cdot 35 + 1, \qquad 35 = 35\cdot 1,
+\]
+the expansion $[2; 1, 35]$, and the convergents $2/1$, $3/1$, and
+$107/36$. The true values are $k = 3$ ($c_1 = 107 \approx 3\cdot 35.71$)
+and $l = 1$ ($c_2 = 36 \approx 35.71$), the second convergent. The distance
+$|107/36 - 3| = 1/36$ is below $1/(2\cdot 1^2)$, as Legendre requires.
+
+\subsection{Step 6: from $k$ to the unit}
+
+For each candidate $k/l$ the program computes $S \approx kq/c_1$ and
+$R' \approx S/N$. For $k = 3$: $S \approx 3\cdot 256/107 = 7.178$ and
+$R' \approx 3.589$. It then walks along the cycle to the distance
+$3.589$ and looks whether the ideal there is $\ca$: the candidate is
+correct if $I_j = \ca$ at distance about $3.589$. Only a unit has
+this property, because $I_j = \ca$ means that $\theta_j$ is a unit
+by \equref{eq:principal}. The walk finds $j = 5$ with $\delta_5 = 3.5843$
+and $\theta_5 = 18 + 5\sqrt{13}$. We accept the distance if
+$|\delta_5 - 3.589| = 0.0047$ is below the tolerance. The program takes
+$kq/c_1^2 = 3\cdot 256/107^2 = 0.067$ grid points, which is $0.034$ in
+distance (with $N = 2$ points per unit of distance), and caps it at half a grid
+point. The result
+is the unit $\varepsilon$ itself, not only an approximation of
+its logarithm. (In the general algorithm the unit is too large to
+write down, and one only keeps its logarithm. The check for $\ca$ is then
+done with the giant steps of \secref{sec:circuit}.)
+
+A subtle point: the first unit found at distance $\approx kq/(c_1N)$ is
+a power $\varepsilon^n$ of the fundamental unit, and could have
+$n > 1$ if the candidate distance were a multiple of $R'$. The program tries
+the candidate divided by $2, 3, \ldots$, smallest first, and returns the first
+that is a period, so that $n = 1$. The largest divisor to try follows from
+the smallest unit: every unit larger than $1$ in $\ca$ is at least
+$1 + \sqrt{2}$. Indeed, let $\varepsilon > 1$ be a unit, with
+$\varepsilon = a + b\sqrt{d}$ and conjugate
+$\varepsilon' = a - b\sqrt{d} = \pm 1/\varepsilon$. Then
+$a = (\varepsilon + \varepsilon')/2 \geq (\varepsilon - 1/\varepsilon)/2 > 0$,
+and $b\sqrt{d} = (\varepsilon - \varepsilon')/2 > 0$ since
+$\varepsilon > |\varepsilon'|$. So $a$ and $b$ are at least $1$, and
+$\varepsilon \geq 1 + \sqrt{d} \geq 1 + \sqrt{2}$. Hence
+$R' \geq \ln(1 + \sqrt{2}) = 0.8814$, and a distance $D$ can be a multiple
+$nR'$ only for $n \leq D/0.8814$. The bound is correct, though weak: it even
+holds with $\ln(1 + \sqrt{d})$. In our experiments the divisor loop never
+changed a result, the first unit found was always $\varepsilon$ itself, for
+all pairs of measurements of the seven parameter sets of \secref{sec:checks}.
+It is a safeguard.
+
+\subsection{Step 7: the solution}
+
+The unit $\varepsilon = x + y\sqrt{d}$ is now known. If its norm is $+1$,
+then $(x, y)$ is the smallest solution and $R = R'$. If its norm is $-1$,
+the smallest solution is the square,
+\[
+(x + y\sqrt{d})^2 = (x^2 + d\,y^2) + (2xy)\sqrt{d},
+\]
+and $R = 2R'$. For $d = 13$ the unit $18 + 5\sqrt{13}$ has norm $-1$, so
+$x = 18^2 + 13\cdot 25 = 649$, $y = 2\cdot 18\cdot 5 = 180$, and $R = 2R' =
+7.169$. The program prints the estimate $2\cdot 3.589 = 7.178$ (from the
+measured period) and the exact value $7.169$ (from the unit). Note that the
+program prints ``closest integer: 7'' for $R$. The source file says that the
+closest integer to $R$ ``already identifies the smallest solution'', which is
+too strong when read literally: the number $7$ alone does not give the
+digits of $x_1$. It identifies the solution together with the search along the
+cycle of ideals of Step~6, which the program does. It is Hallgren's formulation
+that the quantum computer outputs $R$ to within a distance smaller than
+$1/2$, and that this suffices to find the unit in the way above.
+
+
+%=================================================================
+\section{The Circuit for $f$: Efficient Version and Table Lookup}
+\label{sec:circuit}
+
+\subsection{How the function is computed efficiently}
+
+In order finding, the circuit for $a^x \bmod N$ does not compute a power
+$a^x$ in one go. It writes $x = x_0 + 2x_1 + 4x_2 + \ldots$ in binary, so
+that $a^x = \prod_i \bigl(a^{2^i}\bigr)^{x_i}$, and multiplies the second
+register with the number $a^{2^i} \bmod N$ if the qubit $x_i$ is $\ket{1}$.
+The numbers $a^{2^i} \bmod N$ are made classically by repeated squaring,
+$a^{2^i} = (a^{2^{i-1}})^2$. The order $r$ is never needed.
+
+The source file says that Hallgren's algorithm computes $f$ in the same
+way. Two reduced ideals $I$ and $J$ can be multiplied, which gives an ideal
+that is, after a reduction by a few baby steps, a reduced ideal at a
+distance close to the sum of the two distances (but not exactly the sum). This
+operation is a \emph{giant step}, in contrast to the \emph{baby step} from
+$I_j$ to $I_{j+1}$. Repeated squaring from the ideal $\ca$ and the ideal
+at the first grid point gives ideals at the distances
+$2^i/N$, $i = 0, 1, 2, \ldots$, and $f(k)$ is a product of those for which
+bit $i$ of $k$ is $1$, computed with controlled giant steps, in
+the same way as a controlled modular multiplication. The number of gates is
+polynomial in $n$ and in the number of digits of $d$, and the circuit never
+requires the period. We state this without proof and do not simulate it. The
+real algorithm has to deal with the fact that the giant steps only reach the
+distance approximately, which the source file does not discuss, and which is
+the technical heart of \citet{hallgren2007}.
+
+Multiplying and reducing ideals reversibly takes arithmetic on numbers
+with many bits (products, extended Euclidean algorithm, division), far more qubits
+than 19 to 23, and the modular arithmetic of the order finding program
+cannot be used. So the program takes a shortcut.
+
+\subsection{The shortcut: a table}
+
+The program computes the table $f(0), \ldots, f(q - 1)$ classically, and
+builds a circuit that maps $\ket{k}\ket{0} \to \ket{k}\ket{f(k)}$ for this
+table. The two components of the value, the number of the ideal and the
+distance, are packed into one whole number
+$\mathrm{value}(k) = \mathrm{number}(I) + 2^{b_I}\,\mathrm{dist}$, where
+$b_I$ is the number of bits for the ideal number. The state after Step 2 is
+exactly the state of \secref{sec:algo}. All later steps are the same as for the
+efficient circuit. The table has $q$ entries, so its size is
+exponential in $n$, and the program is not an efficient algorithm: the
+\emph{classical} preparation of the table alone takes $q$ steps, more than
+a direct search around the cycle of ideals for small $d$. This is what
+we mean by shortcut. It keeps the quantum part honest (the same Fourier
+sampling of an almost periodic state), but not its cost.
+
+\subsection{The lookup circuit}
+
+We need a circuit with the following action on basis states, for a given
+list $v_0, \ldots, v_{q-1}$ of numbers with $b$ bits:
+\[
+\ket{k}\ket{0} \;\longrightarrow\; \ket{k}\ket{v_k}.
+\]
+\textbf{The direct way.} For each $k$ and each bit $i$ that is set in
+$v_k$, take a multi-controlled $X$ gate on output qubit $i$, controlled by all
+$n$ address qubits, where the control for qubit $j$ is ``$1$'' or ``$0$''
+according to the bit $j$ of $k$. It acts only if the address is $k$. The
+program's source comment says that this needs about $2n$ Toffoli gates per
+gate. With qcc's multi-controlled gate, we count $2n - 2$ Toffoli gates for
+each one (for $n \geq 3$), and one such gate for each set bit in the table.
+\tabref{tab:gates} lists the exact numbers.
+
+\textbf{The tree.} Many of these gates test the same upper bits. The program
+shares this work. Write the address in binary, most significant bit
+first, and walk down the binary tree whose nodes are the prefixes of the
+address. For $n = 3$ and the addresses $k = 0, \ldots, 7$:
+\begin{center}
+\begin{tikzpicture}[x=1.0cm,y=1.0cm,every node/.style={font=\small}]
+\node (r) at (0,0) {root};
+\node (a0) at (-2,-1) {$0$};
+\node (a1) at (2,-1) {$1$};
+\node (b0) at (-3,-2) {$00$};
+\node (b1) at (-1,-2) {$01$};
+\node (b2) at (1,-2) {$10$};
+\node (b3) at (3,-2) {$11$};
+\foreach \i in {0,...,7}{
+  \pgfmathsetmacro{\x}{-3.5+\i}
+  \node (k\i) at (\x,-3) {$k = \i$};
+}
+\draw (r) -- (a0) node[midway,above left] {bit 2 = 0};
+\draw (r) -- (a1) node[midway,above right] {bit 2 = 1};
+\draw (a0) -- (b0); \draw (a0) -- (b1);
+\draw (a1) -- (b2); \draw (a1) -- (b3);
+\draw (b0) -- (k0); \draw (b0) -- (k1);
+\draw (b1) -- (k2); \draw (b1) -- (k3);
+\draw (b2) -- (k4); \draw (b2) -- (k5);
+\draw (b3) -- (k6); \draw (b3) -- (k7);
+\node[anchor=west] at (3.6,-1) {bit 1};
+\node[anchor=west] at (3.6,-2) {bit 0};
+\end{tikzpicture}
+\end{center}
+A node stands for all $k$ that start with the same upper bits, its
+\emph{prefix}. Assume we have a qubit $\mathrm{ctl}$ that is $\ket{1}$ exactly if the
+upper bits of $k$ are equal to the prefix of the node. We want a qubit for the
+left child (the prefix followed by $0$) that is $\ket{1}$ exactly if the upper bits
+equal the prefix and the next address bit $b$ is $0$:
+\[
+\mathrm{sel} = \mathrm{ctl} \wedge \neg b .
+\]
+This is one Toffoli gate with target $\mathrm{sel}$ (initially $\ket{0}$), where the
+control on $b$ is a control-by-$0$ (an $X$ gate before and after the control).
+We use $\mathrm{sel}$ as the $\mathrm{ctl}$ of the left child and recurse. After the
+recursion, we turn $\mathrm{sel}$ into the control for the right child, with
+a single CNOT from $\mathrm{ctl}$ to $\mathrm{sel}$, because
+\[
+(\mathrm{ctl} \wedge \neg b) \oplus \mathrm{ctl} = \mathrm{ctl} \wedge b
+\]
+(if $\mathrm{ctl} = 0$ both sides are $0$; if $\mathrm{ctl} = 1$ the left side is $\neg b \oplus 1 = b$).
+After the recursion into the right child, a second Toffoli gate with
+controls $\mathrm{ctl}$ and $b$ computes
+$(\mathrm{ctl} \wedge b) \oplus (\mathrm{ctl} \wedge b) = 0$ and puts $\mathrm{sel}$ back to
+$\ket{0}$, so the same qubit can be used again. At a leaf, the control is
+$\ket{1}$ for exactly one address $k$, and each set bit of $v_k$ is written
+with one CNOT from the control to the output qubit. At the root there is no
+$\mathrm{ctl}$, and the address bit itself plays that role: an $X$ gate
+turns the most significant bit into the control for the left subtree, and
+the bit is used unchanged for the right subtree.
+
+\textbf{Counting.} A node at depth $t$ of the tree ($t = 0$ is the root) occurs
+$2^t$ times. Every node at depth $1, \ldots, n - 1$ costs two Toffoli gates and
+one CNOT. The sum $2 + 4 + \ldots + 2^{n-1} = 2^n - 2$ is the number of such
+nodes, so there are
+\[
+2\,(q - 2) = 2q - 4 \text{ Toffoli gates}, \qquad q - 2 \text{ CNOTs for the nodes},
+\]
+plus one CNOT for every $1$ bit in the table, and two $X$ gates at the root. The
+ancilla $\mathrm{sel}$ of depth $t$ is only live while the subtree of
+its node is processed, so one ancilla per level suffices: the levels
+$1, \ldots, n - 1$, which is $n - 1$ ancilla qubits, all back at $\ket{0}$
+at the end. For $q = 256$ this means $508$ Toffoli gates and $7$ ancilla qubits. The
+direct way needs $14$ Toffoli gates per set bit of the table, so the tree is
+cheaper for every table with more than $36$ set bits ($508/14 = 36.3$), and a
+table of $256$ entries has hundreds. \tabref{tab:gates} and
+\tabref{tab:realgates} give the numbers. The source file says ``about $2q$ Toffoli gates'', which is right
+(the exact number is $2q - 4$), and ``one ancilla qubit for each level, except
+for the root'' ($n - 1$ qubits).
+
+\textbf{A circuit.} For $n = 2$ and the table $[1, 2, 3, 0]$ (the output
+register has two qubits $o_0, o_1$), the lookup is the circuit of
+\figref{fig:lookup}. The address qubits are $a_1$ (most significant) and
+$a_0$, and $s$ is the ancilla. The open circle is a control-by-$0$.
+\begin{figure}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{quantikz}[column sep=0.2cm]
+\lstick{$a_1$} & \gate{X} & \ctrl{2} & \qw & \ctrl{2} & \qw & \ctrl{2} & \gate{X} & \ctrl{2} & \qw & \qw & \ctrl{2} & \qw & \ctrl{2} & \qw \\
+\lstick{$a_0$} & \qw & \octrl{1} & \qw & \qw & \qw & \ctrl{1} & \qw & \octrl{1} & \qw & \qw & \qw & \qw & \ctrl{1} & \qw \\
+\lstick{$s$} & \qw & \targ{} & \ctrl{1} & \targ{} & \ctrl{2} & \targ{} & \qw & \targ{} & \ctrl{1} & \ctrl{2} & \targ{} & \qw & \targ{} & \qw \\
+\lstick{$o_0$} & \qw & \qw & \targ{} & \qw & \qw & \qw & \qw & \qw & \targ{} & \qw & \qw & \qw & \qw & \qw \\
+\lstick{$o_1$} & \qw & \qw & \qw & \qw & \targ{} & \qw & \qw & \qw & \qw & \targ{} & \qw & \qw & \qw & \qw
+\end{quantikz}}
+\caption{The lookup circuit for $n = 2$ and the table $[1, 2, 3, 0]$.
+  First half: the left subtree ($a_1 = 0$): the open Toffoli computes
+  $s = a_1' \wedge \neg a_0$ (with $a_1' = \neg a_1$ after the first $X$), the
+  CNOT to $o_0$ writes $v_0 = 1$, the CNOT from $a_1'$ turns $s$ into
+  $a_1' \wedge a_0$, the CNOT to $o_1$ writes $v_1 = 2$, and the last Toffoli
+  resets $s$. Second half: the same for $a_1 = 1$, with $v_2 = 3$ (two CNOTs) and
+  $v_3 = 0$ (no gate).}
+\label{fig:lookup}
+\end{figure}
+The drawing is read from left to right in the same order as the gates that
+the program emits, which we print next.
+
+\subsection{What the program really emits}
+
+We print the gate list of the $n = 2$ circuit (the circuit is made with
+\PY{eager=False}, which records the gates in the IR instead of applying them). The
+Toffoli gate of qcc (\PY{ccx}) is built from the Sleator-Weinfurter
+construction with five two-qubit gates (three controlled square roots of $X$
+named \PY{X^{1/2}} and \PY{X^t}, and two CNOTs), plus two $X$ gates if one of the controls
+is a control-by-$0$. The IR shows each Toffoli gate as a section. The qubit
+numbers are: $a_0 = 0$, $a_1 = 1$, $o_0 = 2$, $o_1 = 3$, $s = 4$.
+\begin{pycode}
+>>> from src.lib import circuit
+>>> qc = circuit.qc('lk', eager=False)
+>>> addr = qc.reg(2)
+>>> out = qc.reg(2)
+>>> aux = qc.reg(1)
+>>> pell.lookup(qc, addr, aux, list(out), [1, 2, 3, 0])
+>>> print(str(qc.ir).strip())
+x(1)
+  |-- CCX\ccx(1,[0],4) ---
+  x(0)
+  X^{1/2}(1, 4)
+  cx(1, 0)
+  X^t(0, 4)
+  cx(1, 0)
+  X^{1/2}(0, 4)
+  x(0)
+cx(4, 2)
+cx(1, 4)
+cx(4, 3)
+  |-- CCX\ccx(1,0,4) ---
+  X^{1/2}(1, 4)
+  cx(1, 0)
+  X^t(0, 4)
+  cx(1, 0)
+  X^{1/2}(0, 4)
+x(1)
+  |-- CCX\ccx(1,[0],4) ---
+  x(0)
+  X^{1/2}(1, 4)
+  cx(1, 0)
+  X^t(0, 4)
+  cx(1, 0)
+  X^{1/2}(0, 4)
+  x(0)
+cx(4, 2)
+cx(4, 3)
+cx(1, 4)
+  |-- CCX\ccx(1,0,4) ---
+  X^{1/2}(1, 4)
+  cx(1, 0)
+  X^t(0, 4)
+  cx(1, 0)
+  X^{1/2}(0, 4)
+>>> qc.ir.ngates
+32
+\end{pycode}
+Compare with \figref{fig:lookup}: $x(1)$ is the first $X$ gate, the first section
+is the open Toffoli with controls $a_1$ and $[a_0]$, then $\mathrm{cx}(4,2)$ writes
+$o_0$, $\mathrm{cx}(1,4)$ turns the ancilla, $\mathrm{cx}(4,3)$ writes $o_1$, and so on. In the
+second half the two writes for $v_2 = 3$ are $\mathrm{cx}(4,2)$ and
+$\mathrm{cx}(4,3)$.
+
+To see that the circuit does what we claim, we run it for real. We put the
+address register into the equal superposition of all four addresses and
+look at the state: it must be an equal superposition of the four basis states
+$\ket{k}\ket{v_k}\ket{0}$, with the ancilla in $\ket{0}$. The printed
+bit strings are the qubits $0, 1, 2, 3, 4$ in this order, so $a_0$ comes first.
+\begin{pycode}
+>>> import numpy as np
+>>> qc = circuit.qc('lk')
+>>> addr = qc.reg(2)
+>>> out = qc.reg(2)
+>>> aux = qc.reg(1)
+>>> qc.h(addr)
+>>> pell.lookup(qc, addr, aux, list(out), [1, 2, 3, 0])
+>>> for i, a in enumerate(np.asarray(qc.psi)):
+...   if abs(a) > 1e-6:
+...     print(format(i, '05b'), round(float(abs(a))**2, 4))
+00100 0.25
+01110 0.25
+10010 0.25
+11000 0.25
+\end{pycode}
+The four states are $k = 0$ ($a_0 a_1 = 00$, $o_0 o_1 = 10$, that is $v = 1$),
+$k = 1$ ($a_0 a_1 = 10$, $o = 01$, $v = 2$), $k = 2$ ($a_0 a_1 = 01$, $o = 11$, $v = 3$)
+and $k = 3$ ($a_0 a_1 = 11$, $o = 00$, $v = 0$). The last bit is the ancilla,
+which is $0$ in all four.
+
+\subsection{Counting the gates}
+
+The next session counts, for tables of size $2^n$, the Toffoli gates (the
+gates named \PY{X^t}, exactly one per Toffoli gate), all gates, and the qubits,
+and compares with $2q - 4$. The table is $v_k = (7k + 3) \bmod 8$ with $3$ output
+bits.
+\begin{pycode}
+>>> import collections
+>>> def lookup_counts(nbits, values):
+...   qc = circuit.qc('c', eager=False)
+...   addr = qc.reg(nbits)
+...   out = qc.reg(3)
+...   aux = qc.reg(nbits - 1)
+...   pell.lookup(qc, addr, aux, list(out), values)
+...   names = collections.Counter(g.name for g in qc.ir.gates if g.is_gate())
+...   return qc.nbits, names['X^t'], qc.ir.ngates
+>>> for n in (2, 3, 4, 8):
+...   vals = [(k * 7 + 3) % 8 for k in range(2**n)]
+...   print(n, lookup_counts(n, vals), 2 * 2**n - 4)
+2 (6, 4, 32) 4
+3 (8, 12, 92) 12
+4 (10, 28, 208) 28
+8 (18, 508, 3688) 508
+\end{pycode}
+The tuples are (qubits, Toffoli gates, all gates). The qubit count is
+$n + 3 + (n - 1)$. The number of Toffoli gates agrees with $2q - 4$ for all
+sizes. \tabref{tab:gates} lists more sizes. The number of all gates follows
+from the counting above: each node at depth $\geq 1$ has an open Toffoli
+(seven gates: five for the Toffoli gate, plus two $X$), a closed Toffoli
+(five gates) and one CNOT, which is $13$ gates, so the total is
+$13(q - 2) + 2 + (\text{number of set bits in the table})$. The script that
+made the table checks this formula for every row. The last column of the table
+is the number of set bits.
+\begin{table}
+\caption{Gates of the lookup circuit for the table $v_k = (7k + 3) \bmod 8$ of
+  $q = 2^n$ entries, with three output bits. ``Direct'' is the number of Toffoli
+  gates of the direct way, one multi-controlled $X$ gate per set bit.}
+\label{tab:gates}
+\begin{center}
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+$n$ & $q$ & Toffoli & ancillas & all gates & set bits & direct \\
+\midrule
+2 & 4 & 4 & 1 & 32 & 4 & 4 \\
+3 & 8 & 12 & 2 & 92 & 12 & 48 \\
+4 & 16 & 28 & 3 & 208 & 24 & 144 \\
+5 & 32 & 60 & 4 & 440 & 48 & 384 \\
+6 & 64 & 124 & 5 & 904 & 96 & 960 \\
+7 & 128 & 252 & 6 & 1832 & 192 & 2304 \\
+8 & 256 & 508 & 7 & 3688 & 384 & 5376 \\
+9 & 512 & 1020 & 8 & 7400 & 768 & 12288 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+
+%=================================================================
+\section{The Code}
+\label{sec:code}
+
+\findcode{src/pell.py}
+
+\noindent
+The file \PY{src/pell.py} has about 690 lines, of which the first 295 are the
+comment and the docstring that explain the problem and the algorithm (which this document
+expands). The code is in four parts: the classical functions that make the
+cycle of ideals and the table $f$, the classical post-processing, the lookup circuit,
+and \PY{main}. As with all programs in qcc, run it from the root of the
+repository:
+\begin{textcode}
+cd qcc
+export PYTHONPATH=$PWD:$PWD/src/lib
+python3 -m src.pell --d=13 --grid=2 --nbits=8
+\end{textcode}
+Setting \PY{PYTHONPATH} lets Python find the compiled library
+\PY{libxgates}. In the following, we go through the file in pieces. Each piece
+is copied from the source, and the sessions in the Python interpreter, with
+lines that start with \PY{>>>}, are real: the output is what the interpreter
+printed.
+
+\subsection{Imports and flags}
+
+\begin{pycodesmall}
+import math
+from typing import Iterator, List, Optional, Tuple
+
+from absl import app
+from absl import flags
+import numpy as np
+
+from src import order_finding
+from src.lib import circuit
+from src.lib import helper
+\end{pycodesmall}
+The program uses the inverse QFT of the order finding program, qcc's
+circuits, and a few helpers to convert between bit strings and numbers. The flags and the comment before
+them:
+\begin{pycodesmall}
+# The number of qubits is 2 * nbits - 1, plus the qubits for the function
+# value (typically 4 to 6). The size q = 2^nbits of the QFT must be larger
+# than 3 S^2 for S = grid * R', and the grid must not be too coarse (the
+# values below have S between 7 and 12). In general, there is an upper
+# bound for R' that only depends on d. For the small simulation we have to
+# pick the values by hand.
+#
+# Good values to try are:
+#   d=7,  grid=3, nbits=8  (20 qubits) R' = 2.77, x=8,    y=3
+#   d=13, grid=2, nbits=8  (20 qubits) R' = 3.58, x=649,  y=180  (norm -1)
+#   d=2,  grid=9, nbits=8  (19 qubits) R' = 0.88, x=3,    y=2    (norm -1)
+#   d=6,  grid=4, nbits=8  (19 qubits) R' = 2.29, x=5,    y=2
+#   d=13, grid=3, nbits=9  (23 qubits)
+#   d=19, grid=2, nbits=9  (23 qubits) R' = 5.83, x=170,  y=39
+#   d=29, grid=2, nbits=9  (23 qubits) R' = 4.94, x=9801, y=1820 (norm -1)
+#
+flags.DEFINE_integer('d', 13, 'Solve x^2 - d y^2 = 1.')
+flags.DEFINE_integer('grid', 2, 'Number of grid points per unit of distance.')
+flags.DEFINE_integer('nbits', 8, 'Number of qubits for the QFT.')
+flags.DEFINE_integer('shots', 16, 'Maximum number of pairs of measurements.')
+\end{pycodesmall}
+The four flags are the number $d$, the grid $N$, the number $n$ of qubits
+of the QFT, and the maximum number of pairs of measurements. The seven
+combinations in the comment are the ``good values'' that we measure in
+\secref{sec:checks}. The comment says that the qubits needed are
+$2n - 1$ plus the qubits for the function value, ``typically $4$ to $6$''. This
+is right (the seven examples use $4$, $5$, or $6$), and it also says
+that $S$ should be between $7$ and $12$, which holds for the
+seven values ($7.2$ to $11.7$, in \tabref{tab:good}).
+
+\subsection{\texttt{reduced\_ideals}}
+
+The generator \PY{reduced_ideals} is the heart of the classical part. It
+runs the continued fraction recurrences \equref{eq:pq} and
+\equref{eq:conv}, and yields for each step $j$ the name of the ideal, its
+distance $\delta_j$, and $x_j$, $y_j$:
+\begin{pycodesmall}
+def reduced_ideals(d: int) -> Iterator[Tuple[Tuple[int, int], float, int, int]]:
+  """Generate the reduced principal ideals of Z[sqrt(d)], with distances."""
+
+  # This is the continued fraction expansion of sqrt(d), as described in
+  # section 'The Reduced Ideals' above. For each step j we yield:
+  #
+  #   (Q_j, P_j mod Q_j):  The name of the ideal I_j. O has the name (1, 0).
+  #   delta_j:             The distance of I_j, which is ln(theta_j).
+  #   x_j, y_j:            The generator theta_j = x_j + y_j sqrt(d).
+  #
+  # The generator never stops, it keeps going around the cycle of ideals.
+  # It is not required to know the length of the cycle, or the regulator.
+  #
+  # The numbers x_j and y_j grow exponentially with j. Python's integers
+  # are exact for any size. We do not compute the distance as ln(x + y
+  # sqrt(d)) but add up the logarithms of the factors in property (2),
+  # which are small numbers.
+  root = math.sqrt(d)
+  a0 = math.isqrt(d)
+
+  # Step j = 0: alpha_0 = sqrt(d) = (0 + sqrt(d)) / 1, theta_0 = 1.
+  p, q, delta = 0, 1, 0.0
+  x, y, x_prev, y_prev = 1, 0, 0, 1
+  while True:
+    yield (q, p % q), delta, x, y
+\end{pycodesmall}
+The first piece is the start. The variables are $p = P_j$, $q = Q_j$,
+$x, y = x_j, y_j$, and \PY{x_prev, y_prev} are $x_{j-1}, y_{j-1}$. The
+function yields the tuple $\bigl((Q_j, P_j \bmod Q_j),\; \delta_j,\; x_j,\; y_j\bigr)$ and
+then computes the next step:
+\begin{pycodesmall}
+    # The next term of the continued fraction, a_j = floor(alpha_j).
+    a = (a0 + p) // q
+
+    # The next convergent x / y, which gives theta_{j+1} = x + y sqrt(d).
+    x, x_prev = a * x + x_prev, x
+    y, y_prev = a * y + y_prev, y
+
+    # The next alpha_{j+1} = (P_{j+1} + sqrt(d)) / Q_{j+1}. On the way we
+    # get the factor (P_{j+1} + sqrt(d)) / Q_j from theta_j to theta_{j+1},
+    # its logarithm is the distance from I_j to I_{j+1}.
+    p_next = a * q - p
+    delta += math.log((p_next + root) / q)
+    p, q = p_next, (d - p_next * p_next) // q
+\end{pycodesmall}
+Line by line: \PY{a = (a0 + p) // q} is $a_j$ of \equref{eq:pq}. The two lines
+with \PY{x, x_prev} and \PY{y, y_prev} are \equref{eq:conv}. They use the
+tuple assignment, which evaluates the right side first, so \PY{x_prev}
+receives the old $x$. Then $P_{j+1}$ is computed. The distance grows by
+$\ln\bigl((P_{j+1} + \sqrt{d})/Q_j\bigr)$, the logarithm of the factor
+in \equref{eq:mult}, with the floating point number \PY{root}. The
+last line updates $P$ and $Q$ with \equref{eq:pq}. The integer division by
+$Q_j$ is exact, as we showed in \secref{sec:cf}.
+We already looked at its output in \tabref{tab:d13}. The generator is an
+infinite loop, and the caller decides when to stop. A second look, with the
+first values of the generator:
+\begin{pycode}
+>>> g = pell.reduced_ideals(13)
+>>> next(g)
+((1, 0), 0.0, 1, 0)
+>>> next(g)
+((4, 3), 1.8879103978470546, 3, 1)
+>>> import itertools
+>>> [(j, ideal) for j, (ideal, _, _, _) in zip(range(12), pell.reduced_ideals(13))]
+[(0, (1, 0)), (1, (4, 3)), (2, (3, 1)), (3, (3, 2)), (4, (4, 1)), (5, (1, 0)), (6, (4, 3)), (7, (3, 1)), (8, (3, 2)), (9, (4, 1)), (10, (1, 0)), (11, (4, 3))]
+>>> [ideal for ideal, _, _, _ in itertools.islice(pell.reduced_ideals(2), 4)]
+[(1, 0), (1, 0), (1, 0), (1, 0)]
+\end{pycode}
+For $d = 13$ the names repeat with period $m = 5$, so $I_5 = I_0$ and every
+ideal comes back after five steps. The second case is $d = 2$ with $m = 1$. Every
+ideal $I_j$ with $j \geq 0$ has the name $(1, 0)$, so the cycle is the single
+ideal $\ca$. Only the distance and the numbers $x_j, y_j$ keep
+growing. For $d = 13$ the distance after $j$ steps is $\delta_j$, and
+$\delta_{j+5} = \delta_j + 3.5843$ as we saw in \secref{sec:cf}.
+
+\textbf{A numerical note.} The distance is a sum of logarithms in double precision,
+and every addition has a rounding error of the order of $10^{-16}$ relative
+to the running sum. It only matters when two distances are compared that are almost equal. The
+program compares $\delta$ with the grid points $k/N$ and with the tolerance of
+\PY{find_unit}, which are many orders of magnitude larger than the error.
+
+\subsection{\texttt{make\_f}}
+
+The function \PY{make_f} is Step 0, the table of $f$ from \equref{eq:f}:
+\begin{pycodesmall}
+def make_f(d: int, grid: int, size: int) -> List[Tuple[Tuple[int, int], int]]:
+  """Step 0: Compute f(k) = (I_j, floor(k - grid * delta_j)) for k < size."""
+
+  # For each k we need the last ideal I_j with grid * delta_j <= k. We
+  # walk along the cycle of ideals with baby steps, and move on to the next
+  # ideal whenever k has reached its (scaled) distance.
+  #
+  # Note that the distances keep increasing as we go around the cycle
+  # several times. The second part of f(k) is the distance from the ideal
+  # to k. This distance is the same in each round, up to the rounding. We
+  # never have to compute k 'modulo the period', which we don't know.
+  #
+  # This takes time linear in size. See section 'On the Function f in the
+  # Circuit' on how to compute a single f(k) in polynomial time.
+  f = []
+  ideals = reduced_ideals(d)
+  ideal, delta, _, _ = next(ideals)
+  ideal_next, delta_next, _, _ = next(ideals)
+\end{pycodesmall}
+The generator \PY{ideals} provides the ideal $I_j$ with its distance, and the
+next ideal. The loop over $k$ moves to the next ideal as soon as its scaled
+distance \PY{grid * delta_next} is at most $k$:
+\begin{pycodesmall}
+  for k in range(size):
+    while grid * delta_next <= k:
+      ideal, delta = ideal_next, delta_next
+      ideal_next, delta_next, _, _ = next(ideals)
+    f.append((ideal, math.floor(k - grid * delta)))
+  return f
+\end{pycodesmall}
+At the end, \PY{ideal} is the last ideal with $N\delta_j \leq k$, and the
+rounded-down difference \PY{k - grid * delta} is the second component of
+\equref{eq:f}.
+The \PY{while} loop can advance more than one ideal for one $k$ if the ideals
+are closer than a grid point. It is linear in \PY{size} and needs
+about \PY{size * m / S} generator steps, where $m/S$ is the number of ideals per
+grid point. The comment promises that there is no need to know the period.
+This is true: the function walks and counts, and the period never enters.
+\begin{pycode}
+>>> f = pell.make_f(13, 2, 12)
+>>> f
+[((1, 0), 0), ((1, 0), 1), ((1, 0), 2), ((1, 0), 3), ((4, 3), 0), ((3, 1), 0), ((3, 2), 0), ((4, 1), 0), ((1, 0), 0), ((1, 0), 1), ((1, 0), 2), ((4, 3), 0)]
+>>> f[:5] == [((1, 0), 0), ((1, 0), 1), ((1, 0), 2), ((1, 0), 3), ((4, 3), 0)]
+True
+>>> len(pell.make_f(13, 2, 256)), len(set(pell.make_f(13, 2, 256)))
+(256, 9)
+\end{pycode}
+The first twelve values agree with \tabref{tab:f13}. For $q = 256$ the table has
+$9$ different values, the fibers listed in \secref{sec:algo}.
+
+\subsection{\texttt{find\_unit}}
+
+The function \PY{find_unit} is the check of Step 6: given a candidate for a
+period (a distance \PY{dist} on the cycle) and a tolerance, it walks along
+the cycle and returns the unit if it finds the ideal $\ca$ close to that distance:
+\begin{pycodesmall}
+def find_unit(d: int, dist: float, tol: float) -> Optional[Tuple[int, int]]:
+  """Step 6: Return the unit x + y sqrt(d) if O is the ideal at dist."""
+
+  # A number dist is a period of h(x) if and only if we are back at the
+  # ideal O after walking a distance of dist. We allow for an error of tol,
+  # as dist is only an approximation. If we find O, its generator x + y
+  # sqrt(d) is a unit with ln(x + y sqrt(d)) ~ dist.
+  #
+  # This walks along the ideals with baby steps, where a giant step
+  # computation would be used in general. Also, in general, the unit is
+  # too large to be written down, and only its logarithm is computed.
+  for ideal, delta, x, y in reduced_ideals(d):
+    if delta > dist + tol:
+      return None
+    if ideal == (1, 0) and delta > 0 and delta >= dist - tol:
+      return x, y
+\end{pycodesmall}
+It stops with \PY{None} as soon as the distance of the generator is above
+\PY{dist + tol}. The ideal has to be $(1, 0)$, which is $\ca$ by
+\equref{eq:principal}, with a distance larger than $0$ (the start of the
+cycle at distance $0$ does not count), and a distance of at least
+\PY{dist - tol}. Then $x + y\sqrt{d}$ is the generator at that point, a unit of norm
+$\pm 1$. Because $I_j = \ca$ means that $\theta_j$ is a unit, a return value
+is correct whenever it is not \PY{None}, regardless of whether the candidate was good: the
+result is a true unit and a true multiple $n R'$ of the period, which
+may only be a multiple. The check does not look at the grid or at the
+quantum state, and cannot be fooled into producing a wrong unit.
+\begin{pycode}
+>>> pell.find_unit(13, 3.589, 0.0335)
+(18, 5)
+>>> pell.find_unit(13, 2.39, 0.02)
+>>> pell.find_unit(13, 7.1686, 0.01)
+(649, 180)
+>>> pell.find_unit(13, 3.60, 0.0)
+\end{pycode}
+The first call finds $\theta_5 = 18 + 5\sqrt{13}$ ($\delta_5 = 3.5843$ is within
+$0.0335$ of $3.589$). The second looks at $2.39$ and finds nothing, because the
+ideal there is $I_2$, not $\ca$. The third finds $649 + 180\sqrt{13} =
+\varepsilon^2$, at the distance $2R' = 7.1686$: a multiple of the period, which
+is also a unit. This is why the caller has to check the divisors of
+the candidate. The fourth is $3.60 \neq 3.5843$ and the tolerance is $0$.
+
+\subsection{\texttt{convergents}}
+
+The function \PY{convergents} is the Euclidean algorithm for a fraction
+\PY{num / den}, which yields the convergents $k/l$:
+\begin{pycodesmall}
+def convergents(num: int, den: int) -> Iterator[Tuple[int, int]]:
+  """Step 5: Generate the convergents k / l of the fraction num / den."""
+
+  # This is the continued fraction expansion again, now for a fraction, for
+  # which it is the Euclidean algorithm. The convergents are found with
+  # the same recurrence as x_j and y_j above. They are the best rational
+  # approximations of num / den with small denominators, and the last one
+  # is num / den itself, in lowest terms.
+  k, k_prev, l, l_prev = 1, 0, 0, 1
+  while den:
+    a = num // den
+    num, den = den, num - a * den
+    k, k_prev = a * k + k_prev, k
+    l, l_prev = a * l + l_prev, l
+    yield k, l
+\end{pycodesmall}
+With $a$ the quotient of each division, \PY{k, k_prev} and \PY{l, l_prev}
+follow the recurrence \equref{eq:conv} of the continued fraction, started with
+$(k_{-1}, l_{-1}) = (0, 1)$ and $(k_0, l_0)$ before the first term $= (1, 0)$. The
+last convergent is the fraction itself in lowest terms.
+\begin{pycode}
+>>> list(pell.convergents(107, 36))
+[(2, 1), (3, 1), (107, 36)]
+>>> list(pell.convergents(36, 107))
+[(0, 1), (1, 2), (1, 3), (36, 107)]
+>>> list(pell.convergents(71, 72))
+[(0, 1), (1, 1), (71, 72)]
+>>> [k / l for k, l in pell.convergents(107, 36)]
+[2.0, 3.0, 2.9722222222222223]
+\end{pycode}
+For $107/36$ the convergents are $2/1$, $3/1$ and $107/36$, as computed by hand in
+\secref{sec:step5}. For a fraction smaller than $1$ like $36/107$ the first
+convergent is $0/1$ ($k = 0$), and the last is $36/107$.
+
+\subsection{\texttt{find\_regulator}}
+
+The function \PY{find_regulator} combines Steps 5 and 6. Its first part folds the
+two results and rejects zeros:
+\begin{pycodesmall}
+def find_regulator(d: int, grid: int, size: int,
+                   c1: int, c2: int) -> Optional[Tuple[float, int, int]]:
+  """Steps 5 and 6: Find regulator and unit from two measurements."""
+
+  # The function f() has real values (it is not complex), so the results c
+  # and size - c have the same probability. These are the frequencies +k
+  # and -k, a result c > size / 2 is close to size - k size / S. We map it
+  # to the positive frequency.
+  c1 = min(c1, size - c1)
+  c2 = min(c2, size - c2)
+  if c1 == 0 or c2 == 0:
+    # The frequency 0 has no information on the period.
+    return None
+\end{pycodesmall}
+The comment on the symmetry is the one we discussed in
+\secref{sec:algo}: right for the peaks with $k \leq S/2$, but it makes the
+peaks with $k > S/2$ useless. The result $c = 0$ is the frequency $0$, which
+does not depend on the period, so it is rejected. The second part loops over the convergents:
+\begin{pycodesmall}
+
+  # Step 5: We have c1 ~ k size / S and c2 ~ l size / S, hence k / l is
+  # close to c1 / c2 and we find it as one of the convergents. We assume
+  # that size > 3 S^2. This limits S, and with it k and l, which are
+  # smaller than S.
+  limit = math.sqrt(size / 3)
+  for k, l in convergents(c1, c2):
+    if k > limit or l > limit:
+      break
+\end{pycodesmall}
+The limit is $\sqrt{q/3}$, which follows from the assumption $q > 3S^2$,
+since then $S < \sqrt{q/3}$ and the numbers $k$ and $l$ (at most about $S/2$ after
+the folding) are below it. A convergent with $k$ or $l$ above the limit is not a candidate,
+and since the convergents grow, the loop stops (\PY{break}). The next piece computes a candidate for the period:
+\begin{pycodesmall}
+
+    # Step 6: Each k gives a candidate S = k size / c1 for the period of
+    # f(). The period of h() is the period of f(), divided by the grid.
+    period = k * size / c1
+    if period > limit + 1:
+      continue
+
+    # The measurement c1 is an integer. If it is off by 1 from the true
+    # value of k size / S, then the period is off by k size / c1^2, which
+    # is small for good measurements. We allow for an error of at most half
+    # a grid point.
+    tol = min(0.5, k * size / c1**2)
+    unit = find_unit(d, period / grid, tol / grid)
+    if not unit:
+      continue
+\end{pycodesmall}
+The candidate period of $f$ is $S \approx kq/c_1$. The loop skips (\PY{continue}) a
+candidate with a period of more than \PY{limit + 1}, again by the assumption
+$q > 3S^2$. The tolerance \PY{tol} is the error in the period if
+$c_1$ is off by $1$, which comes from the derivative: with $S = kq/c_1$, changing
+$c_1$ by $1$ changes $S$ by about $kq/c_1^2$. It is capped at half a grid point,
+which is $0.5$. The tolerance is also in distance, that is, divided by the grid, when it
+is passed on to \PY{find_unit}. The last piece is the divisor loop:
+\begin{pycodesmall}
+
+    # We found a period, but it could be a multiple of the smallest period
+    # R'. Hence we also check period / 2, period / 3, and so on, smallest
+    # first. Any unit of Z[sqrt(d)] larger than 1 is at least 1 + sqrt(2),
+    # which limits the divisors.
+    most = int((period + 0.5) / grid / math.log(1 + math.sqrt(2)))
+    for divisor in range(most, 1, -1):
+      smaller = find_unit(d, period / grid / divisor, tol / grid / divisor)
+      if smaller:
+        return period / grid / divisor, smaller[0], smaller[1]
+    return period / grid, unit[0], unit[1]
+  return None
+\end{pycodesmall}
+If the unit that was found is a power $\varepsilon^n$ with $n > 1$, then
+$R'$ is a divisor of the candidate: it is $1/n$ of it. Write $D$ for the candidate
+distance, \PY{period / grid}. The loop tries the candidates
+$D/m, D/(m-1), \ldots, D/2$ in this order, with $m$ the whole part of
+$(D + 0.5)/\ln(1 + \sqrt{2})$, so the smallest candidate comes first. It returns the first
+for which \PY{find_unit} succeeds, which is the fundamental unit. The upper limit
+\PY{most}, which is $m$, comes from $R' \geq \ln(1 + \sqrt{2})$, as we showed in
+\secref{sec:algo} (the bound is correct). The function returns the estimate of
+the period of $h$, which is the period of $f$ divided by the grid, and the
+unit $(x, y)$.
+\begin{pycode}
+>>> pell.find_regulator(13, 2, 256, 107, 36)
+(3.588785046728972, 18, 5)
+>>> pell.find_regulator(13, 2, 256, 107, 220)
+(3.588785046728972, 18, 5)
+>>> pell.find_regulator(13, 2, 256, 36, 107)
+(3.5555555555555554, 18, 5)
+>>> print(pell.find_regulator(13, 2, 256, 0, 107))
+None
+>>> print(pell.find_regulator(13, 2, 256, 71, 72))
+None
+>>> print(pell.find_regulator(13, 2, 256, 113, 143))
+None
+\end{pycode}
+The first call is the example of \secref{sec:step5}: the unit is $(18, 5)$ and the
+period estimate is $3.589$. The second call gives the same answer, since $220$
+folds to $256 - 220 = 36$. The third call swaps the roles: $c_1 = 36$ is now
+the first result, $S \approx 7.11$ comes from $k = 1$, and it also finds
+$18 + 5\sqrt{13}$, with period estimate $3.556$. The fourth rejects the
+result $0$. The fifth is a pair near $2q/S$ with common
+factor ($k = l = 2$): the convergent $1/1$ gives the candidate $S/2$, which is
+not a period, so the function returns \PY{None}. The sixth is a pair of the
+useless peaks with $k = 4$: $113$ and $143$ both fold to $113$.
+
+\subsection{\texttt{lookup}}
+
+The function \PY{lookup} is the lookup circuit of \secref{sec:circuit}. The
+docstring and the comment, which contain the tree and the arguments that we
+described there:
+\begin{pycodesmall}
+def lookup(qc, addr, anc, out, values: List[int]) -> None:
+  """Step 2: Circuit for |k>|0> -> |k>|values[k]>, for a table of values."""
+
+  # Qubit addr[i] holds bit i of k, and out[i] gets bit i of values[k].
+  #
+  # The simple way to do this is a multi-controlled X-gate for each k and
+  # each bit that is set in values[k], controlled by all the qubits of
+  # addr, each one controlled by 0 or by 1, according to the bits of k.
+  # Each of these gates needs about 2 * nbits Toffoli gates.
+  #
+  # It is cheaper to share the work between the k's. We walk down the
+  # binary tree of the bits of k, most significant bit first. A node of the
+  # tree at a given level stands for all the k that start with the same
+  # prefix of upper bits:
+  #
+  #                        (root)
+  #             bit 2:    0/    \1
+  #             bit 1:  0/ \1  0/ \1
+  #             bit 0:  /\ /\  /\ /\
+  #                 k = 0 1 2 3 4 5 6 7
+  #
+  # Assume we have a qubit ctl for a node, which is |1> if the upper bits
+  # of k are equal to the prefix of this node. With a Toffoli gate, where
+  # the second control is controlled-by-0, we get a qubit
+  #
+  #    sel = ctl AND NOT bit
+  #
+  # which is |1> if k is in the left subtree. We use it as the ctl qubit
+  # for the left child and recurse. When this returns, because of
+  #
+  #    (ctl AND NOT bit) XOR ctl = ctl AND bit,
+  #
+  # a single Controlled-Not from ctl turns sel into the control for the
+  # right subtree. After that, a second Toffoli gate uncomputes sel, back
+  # to |0>. At the leaves, the control is |1> for exactly one k, and each
+  # bit of values[k] is written with a single Controlled-Not.
+  #
+  # This requires 2 Toffoli gates for each inner node of the tree, and one
+  # ancilla qubit for each level, except for the root.
+\end{pycodesmall}
+The function \PY{walk} implements the recursion:
+\begin{pycodesmall}
+  def walk(level: int, ctl, prefix: int) -> None:
+    if level < 0:
+      # A leaf, with prefix == k. Write values[k], controlled by ctl.
+      for idx, target in enumerate(out):
+        if (values[prefix] >> idx) & 1:
+          qc.cx(ctl, target)
+      return
+
+    bit = addr[level]
+    if ctl is None:
+      # At the root there is no prefix. The bit itself is the control for
+      # the right subtree, and the negated bit for the left subtree.
+      qc.x(bit)
+      walk(level - 1, bit, 2 * prefix)
+      qc.x(bit)
+      walk(level - 1, bit, 2 * prefix + 1)
+      return
+
+    sel = anc[level]
+    qc.ccx(ctl, [bit], sel)               # sel = ctl AND NOT bit
+    walk(level - 1, sel, 2 * prefix)      # left subtree, bit is 0
+    qc.cx(ctl, sel)                       # sel = ctl AND bit
+    walk(level - 1, sel, 2 * prefix + 1)  # right subtree, bit is 1
+    qc.ccx(ctl, bit, sel)                 # sel = 0
+
+  assert len(values) == 2**len(addr), 'Invalid size of table.'
+  assert len(anc) >= len(addr) - 1, 'Not enough ancilla qubits.'
+  walk(len(addr) - 1, None, 0)
+\end{pycodesmall}
+The arguments of \PY{walk} are the level (the index of the address bit that is
+decided next, from $n - 1$ down), the control qubit \PY{ctl}, and the \PY{prefix}, which is
+the number formed by the bits decided so far. At level $-1$ the prefix is the
+address $k$ and the control qubit is $\ket{1}$ exactly for this address, so the
+function writes \PY{values[prefix]} with CNOT gates. At the root (\PY{ctl is None}),
+the $X$ gate turns the address bit into the control for the left subtree.
+Inside the tree, the three gates from the text are \PY{qc.ccx(ctl, [bit], sel)},
+\PY{qc.cx(ctl, sel)}, and \PY{qc.ccx(ctl, bit, sel)}, where \PY{[bit]} is qcc's
+notation for a control-by-$0$. The ancilla for level \PY{level} is
+\PY{anc[level]}, and the two assertions check the size of the table and the number
+of ancilla qubits: $n - 1$ are needed, since the highest level used is $n - 2$.
+The gate counts of this function are in \secref{sec:circuit}.
+
+\subsection{\texttt{main}}
+
+The function \PY{main} is the whole algorithm. We take it in pieces and, at
+the same time, replay the steps in the interpreter. The first piece reads
+the flags and checks that $d$ is not a perfect square:
+\begin{pycodesmall}
+def main(argv):
+  if len(argv) > 1:
+    raise app.UsageError('Too many command-line arguments.')
+  print("Pell's Equation.")
+
+  d = flags.FLAGS.d
+  grid = flags.FLAGS.grid
+  nbits = flags.FLAGS.nbits
+  size = 2**nbits
+  if d < 2 or math.isqrt(d) ** 2 == d:
+    raise app.UsageError('d must be a positive integer that is not a square.')
+  if grid < 1 or nbits < 2:
+    raise app.UsageError('grid must be at least 1, nbits at least 2.')
+
+\end{pycodesmall}
+Step 0 packs $f$ into numbers for the register:
+\begin{pycodesmall}
+  f = make_f(d, grid, size)
+  numbers = {}
+  for ideal, _ in f:
+    numbers.setdefault(ideal, len(numbers))
+  ibits = max(1, (len(numbers) - 1).bit_length())
+  dbits = max(1, max(dist for _, dist in f).bit_length())
+  values = [numbers[ideal] + (dist << ibits) for ideal, dist in f]
+
+  print('Pell: d = {}, grid = {}, n = {} -> qubits: {}, table: {}'
+        .format(d, grid, nbits, 2 * nbits - 1 + ibits + dbits, size))
+\end{pycodesmall}
+The ideal names $(Q, P)$ are numbered in the order of their first
+appearance, and \PY{ibits} bits are enough for these numbers. The distance has
+\PY{dbits} bits. The value that is written to the second register has the ideal number in the
+low bits and the distance above it, shifted left by \PY{ibits}. The program prints the number of qubits,
+$2n - 1 + b_I + b_d$. The interpreter repeats these lines for $d = 13$:
+\begin{pycode}
+>>> from src import order_finding
+>>> from src.lib import helper
+>>> d, grid, nbits = 13, 2, 8
+>>> size = 2**nbits
+>>> f = pell.make_f(d, grid, size)
+>>> numbers = {}
+>>> for ideal, _ in f:
+...   _ = numbers.setdefault(ideal, len(numbers))
+>>> numbers
+{(1, 0): 0, (4, 3): 1, (3, 1): 2, (3, 2): 3, (4, 1): 4}
+>>> ibits = max(1, (len(numbers) - 1).bit_length())
+>>> dbits = max(1, max(dist for _, dist in f).bit_length())
+>>> (ibits, dbits, 2 * nbits - 1 + ibits + dbits)
+(3, 2, 20)
+>>> values = [numbers[ideal] + (dist << ibits) for ideal, dist in f]
+>>> values[:12]
+[0, 8, 16, 24, 1, 2, 3, 4, 0, 8, 16, 1]
+\end{pycode}
+The values $0, 8, 16, 24$ are the distances $0, 1, 2, 3$ at $\ca$ (number $0$)
+shifted by $3$ bits, and $1, 2, 3, 4$ are the ideals $(4,3)$, $(3,1)$, $(3,2)$,
+$(4,1)$ at distance $0$. The next piece builds the circuit:
+\begin{pycodesmall}
+  qc = circuit.qc('pell')
+
+  # Register for QFT. This reg will hold the resulting c-value. As in
+  # order finding, qubit up[i] holds bit i of the number k.
+  up = qc.reg(nbits)
+
+  # Registers for the function value: The ideal and the distance to it.
+  ideal = qc.reg(ibits)
+  dist = qc.reg(dbits)
+
+  # Aux register for the table lookup.
+  aux = qc.reg(nbits - 1)
+
+  # Step 1: Superposition of all k.
+  qc.h(up)
+
+  # Step 2: The function, computed for all k at once. In order finding,
+  # this is the loop over the controlled modular multiplications.
+  print('Compute...')
+  lookup(qc, up, aux, list(ideal) + list(dist), values)
+
+  # Step 3: The inverse QFT of the register with the k's, which
+  # concentrates the probability at the multiples of size / S.
+  order_finding.inverse_qft(qc, up, nbits, with_swaps=True)
+
+\end{pycodesmall}
+The state has $n$ qubits in \PY{up}, then \PY{ideal} and \PY{dist}, and the
+ancillas \PY{aux}. The comment on the order of qubits is important for the
+reshaping below: in qcc, qubit $0$ is the most significant bit of the index
+of an amplitude, so \PY{up} (allocated first) holds the high bits. The
+Hadamard gates make Step 1, \PY{lookup} makes Step 2, and the inverse QFT is
+Step 3. The inverse QFT of the order finding program is called with
+\PY{with_swaps=True}, which includes the bit reversal. We replay it in the
+interpreter (this takes a second):
+\begin{pycode}
+>>> from src.lib import circuit
+>>> qc = circuit.qc('pell')
+>>> up = qc.reg(nbits)
+>>> ideal = qc.reg(ibits)
+>>> dist = qc.reg(dbits)
+>>> aux = qc.reg(nbits - 1)
+>>> qc.h(up)
+>>> pell.lookup(qc, up, aux, list(ideal) + list(dist), values)
+>>> order_finding.inverse_qft(qc, up, nbits, with_swaps=True)
+>>> qc.nbits
+20
+>>> np.asarray(qc.psi).shape
+(1048576,)
+\end{pycode}
+The state vector has $2^{20} = 1048576$ amplitudes. Next, Step 4:
+\begin{pycodesmall}
+  # Step 4: Measurement.
+  #
+  # We don't measure, we compute the probabilities of all the possible
+  # results c, as in order finding: The probability of a state of the
+  # register 'up' is the sum over all the states of the other registers.
+  # 'up' is the first register, its qubits are the most significant bits
+  # of the index of an amplitude, so we can reshape the probabilities into
+  # a 2-d array and add up each row. The result c is the state of 'up' with
+  # the bits in reverse order.
+  print('Measurement...')
+  probs = np.abs(np.asarray(qc.psi)) ** 2
+  up_probs = probs.reshape(size, -1).sum(axis=1, dtype=np.float64)
+
+  c_probs = np.zeros(size)
+  for idx in range(size):
+    bitslice = helper.val2bits(idx, nbits)[::-1]
+    c_probs[helper.bits2val(bitslice)] = up_probs[idx]
+  c_probs = c_probs / c_probs.sum()
+
+  # The likely results are close to the multiples of size / S, and, for
+  # the negative frequencies, to size minus these multiples.
+  for c in np.nonzero(c_probs > 0.02)[0]:
+    print('Final c: {:3d} phase: {:3f} prob: {:.3f}'
+          .format(c, c / size, c_probs[c]))
+\end{pycodesmall}
+The program does not simulate a measurement. It computes the probability
+of each value of the first register, summed over all values of the other
+registers. Because \PY{up} holds the most significant bits, reshaping the
+$2^{20}$ probabilities to an array with \PY{size} rows puts one value of
+\PY{up} in each row, and the row sum is its probability. The index of
+the row reads the register \PY{up} with qubit $0$ as the most significant bit.
+The program's convention, the same as in order finding, is that qubit
+\PY{up[i]} holds bit $i$ of the number (the table lookup uses the address
+qubits in this way), so qubit $0$ is the \emph{least} significant bit. The measured number
+$c$ is therefore the row index with its bits reversed, which is what the loop
+computes. If this were wrong, the peaks would not be near $kq/S$.
+We test it. The formula \equref{eq:pc} gives the probabilities from the
+fibers alone, with the fast Fourier transform of numpy, which does not
+depend on any of the circuit conventions. If the program's $c$ is right, both
+agree:
+\begin{pycode}
+>>> probs = np.abs(np.asarray(qc.psi)) ** 2
+>>> up_probs = probs.reshape(size, -1).sum(axis=1, dtype=np.float64)
+>>> c_probs = np.zeros(size)
+>>> for idx in range(size):
+...   bitslice = helper.val2bits(idx, nbits)[::-1]
+...   c_probs[helper.bits2val(bitslice)] = up_probs[idx]
+>>> c_probs = c_probs / c_probs.sum()
+>>> for c in np.nonzero(c_probs > 0.02)[0]:
+...   print('c: {:3d} prob: {:.3f}'.format(c, c_probs[c]))
+c:   0 prob: 0.126
+c:  36 prob: 0.092
+c:  71 prob: 0.049
+c:  72 prob: 0.032
+c: 107 prob: 0.066
+c: 113 prob: 0.045
+c: 143 prob: 0.045
+c: 149 prob: 0.066
+c: 184 prob: 0.032
+c: 185 prob: 0.049
+c: 220 prob: 0.092
+>>> groups = {}
+>>> for k, v in enumerate(f):
+...   groups.setdefault(v, []).append(k)
+>>> fft = sum(np.abs(np.fft.fft(np.isin(np.arange(size), ks).astype(float)))**2
+...           for ks in groups.values())
+>>> fft = fft / fft.sum()
+>>> bool(np.abs(fft - c_probs).max() < 1e-6)
+True
+>>> wrong = up_probs / up_probs.sum()
+>>> round(float(np.abs(fft - wrong).max()), 3)
+0.09
+\end{pycode}
+The probabilities from the circuit and from \equref{eq:pc} agree to better
+than $10^{-6}$ (the circuit uses single precision, whose accuracy is about
+$10^{-7}$). The same is true for the other six parameter sets of the seven
+(we compared all of them: the largest difference was $3.7 \cdot 10^{-8}$). Without the
+bit reversal, using the row index as $c$, the largest difference is large
+(the last line), so the reversal is needed.
+
+\textbf{The measurement distribution.} \figref{fig:cprobs} shows $P(c)$ for
+$d = 13$. The dashed lines mark the multiples of $q/S = 35.71$.
+\begin{figure}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.93\linewidth, height=5.2cm, ybar, bar width=0.8pt,
+  xmin=0, xmax=255, ymin=0, ymax=0.14,
+  xlabel={$c$}, ylabel={$P(c)$}, tick label style={font=\scriptsize},
+  label style={font=\small}, xtick={0,32,64,96,128,160,192,224,255},
+  extra x ticks={0.000,35.711,71.423,107.134,142.846,178.557,214.268,249.980}, extra x tick style={grid=major, grid style={dashed,gray}, tick label style={font=\tiny, yshift=-2pt}}, extra x tick labels={}]
+\addplot[fill=black, draw=black] coordinates {
+(0,0.12585) (1,0.00020) (2,0.00011) (3,0.00006) (4,0.00008) (5,0.00019) (6,0.00414) (7,0.00014) (8,0.00013) (9,0.00010) (10,0.00010) (11,0.00017) (12,0.00172) (13,0.00010) (14,0.00012) (15,0.00013) (16,0.00018) (17,0.00029) (18,0.00027) (19,0.00013) (20,0.00013) (21,0.00015) (22,0.00026) (23,0.00061) (24,0.00089) (25,0.00018) (26,0.00021) (27,0.00022) (28,0.00039) (29,0.00115) (30,0.00258) (31,0.00028) (32,0.00057) (33,0.00097) (34,0.00251) (35,0.01387) (36,0.09177) (37,0.00502) (38,0.00176) (39,0.00113) (40,0.00099) (41,0.00266) (42,0.00653) (43,0.00016) (44,0.00013) (45,0.00016) (46,0.00025) (47,0.00076) (48,0.00260) (49,0.00020) (50,0.00015) (51,0.00017) (52,0.00029) (53,0.00089) (54,0.00079) (55,0.00018) (56,0.00019) (57,0.00024) (58,0.00040) (59,0.00185) (60,0.00067) (61,0.00016) (62,0.00028) (63,0.00042) (64,0.00079) (65,0.00435) (66,0.00152) (67,0.00022) (68,0.00055) (69,0.00130) (70,0.00428) (71,0.04928) (72,0.03217) (73,0.00503) (74,0.00232) (75,0.00185) (76,0.00247) (77,0.01617) (78,0.00588) (79,0.00055) (80,0.00019) (81,0.00009) (82,0.00016) (83,0.00271) (84,0.00214) (85,0.00045) (86,0.00025) (87,0.00019) (88,0.00013) (89,0.00159) (90,0.00097) (91,0.00033) (92,0.00022) (93,0.00025) (94,0.00023) (95,0.00263) (96,0.00065) (97,0.00029) (98,0.00019) (99,0.00025) (100,0.00040) (101,0.00705) (102,0.00069) (103,0.00031) (104,0.00024) (105,0.00033) (106,0.00112) (107,0.06574) (108,0.00293) (109,0.00097) (110,0.00066) (111,0.00059) (112,0.00105) (113,0.04480) (114,0.00136) (115,0.00041) (116,0.00031) (117,0.00026) (118,0.00019) (119,0.00579) (120,0.00066) (121,0.00034) (122,0.00028) (123,0.00034) (124,0.00028) (125,0.00226) (126,0.00044) (127,0.00035) (128,0.00024) (129,0.00035) (130,0.00044) (131,0.00226) (132,0.00028) (133,0.00034) (134,0.00028) (135,0.00034) (136,0.00066) (137,0.00579) (138,0.00019) (139,0.00026) (140,0.00031) (141,0.00041) (142,0.00136) (143,0.04480) (144,0.00105) (145,0.00059) (146,0.00066) (147,0.00097) (148,0.00293) (149,0.06574) (150,0.00112) (151,0.00033) (152,0.00024) (153,0.00031) (154,0.00069) (155,0.00705) (156,0.00040) (157,0.00025) (158,0.00019) (159,0.00029) (160,0.00065) (161,0.00263) (162,0.00023) (163,0.00025) (164,0.00022) (165,0.00033) (166,0.00097) (167,0.00159) (168,0.00013) (169,0.00019) (170,0.00025) (171,0.00045) (172,0.00214) (173,0.00271) (174,0.00016) (175,0.00009) (176,0.00019) (177,0.00055) (178,0.00588) (179,0.01617) (180,0.00247) (181,0.00185) (182,0.00232) (183,0.00503) (184,0.03217) (185,0.04928) (186,0.00428) (187,0.00130) (188,0.00055) (189,0.00022) (190,0.00152) (191,0.00435) (192,0.00079) (193,0.00042) (194,0.00028) (195,0.00016) (196,0.00067) (197,0.00185) (198,0.00040) (199,0.00024) (200,0.00019) (201,0.00018) (202,0.00079) (203,0.00089) (204,0.00029) (205,0.00017) (206,0.00015) (207,0.00020) (208,0.00260) (209,0.00076) (210,0.00025) (211,0.00016) (212,0.00013) (213,0.00016) (214,0.00653) (215,0.00266) (216,0.00099) (217,0.00113) (218,0.00176) (219,0.00502) (220,0.09177) (221,0.01387) (222,0.00251) (223,0.00097) (224,0.00057) (225,0.00028) (226,0.00258) (227,0.00115) (228,0.00039) (229,0.00022) (230,0.00021) (231,0.00018) (232,0.00089) (233,0.00061) (234,0.00026) (235,0.00015) (236,0.00013) (237,0.00013) (238,0.00027) (239,0.00029) (240,0.00018) (241,0.00013) (242,0.00012) (243,0.00010) (244,0.00172) (245,0.00017) (246,0.00010) (247,0.00010) (248,0.00013) (249,0.00014) (250,0.00414) (251,0.00019) (252,0.00008) (253,0.00006) (254,0.00011) (255,0.00020)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{The probability $P(c)$ of the result $c$ for $d = 13$, $N = 2$,
+  $n = 8$, from the circuit (20 qubits). The dashed lines are at
+  $kq/S$ for $k = 0, 1, \ldots, 7$, with $q/S = 35.71$.}
+\label{fig:cprobs}
+\end{figure}
+There is a peak at each multiple of $q/S$ for $k \leq 4$, and the heights fall
+off with $k$ as discussed in \secref{sec:algo}. The second half of the plot is the
+mirror image of the first. The peak at $c = 0$ has probability
+0.1259. The multiples with $k \geq 5$ are at $c = 178.6, 214.3, 250.0$, and their
+mirror images at $77.4, 41.7, 6.0$. They are small: the largest is $0.016$ at
+$c = 77$ and $c = 179$. Now the remaining piece of
+\PY{main}:
+\begin{pycodesmall}
+
+  # Steps 5 and 6: The classical post-processing needs two measurements.
+  #
+  # We would run the circuit twice. Here we have all the probabilities and
+  # can simply draw two samples from this distribution. Not every pair of
+  # measurements leads to a result. A measurement can be 0, or not close
+  # to a multiple of size / S. Or, as in order finding, k and l can have a
+  # common factor. Then we draw another pair.
+  result = None
+  for _ in range(flags.FLAGS.shots):
+    c1, c2 = (int(c) for c in np.random.choice(size, 2, p=c_probs))
+    result = find_regulator(d, grid, size, c1, c2)
+    if result:
+      dist, x, y = result
+      print('Measured c1: {:3d} c2: {:3d} -> period: {:.3f}'
+            .format(c1, c2, dist))
+      break
+    print('Measured c1: {:3d} c2: {:3d} -> no result'.format(c1, c2))
+
+  if not result:
+    print('Could not find the regulator, try another grid or more nbits.')
+    print(qc.stats())
+    return
+\end{pycodesmall}
+Instead of running the circuit twice, the program draws two samples from
+the distribution, with \PY{np.random.choice}. The loop repeats up to
+\PY{shots} times, until \PY{find_regulator} returns a result. The messages
+are ``no result'' for the failed pairs. If all pairs fail, the program says so, prints the
+statistics (\PY{qc.stats()}) and stops. The last piece is Step 7:
+\begin{pycodesmall}
+
+  # Step 7: From the fundamental unit to the solution.
+  #
+  # We found the fundamental unit eps = x + y sqrt(d) and an estimate for
+  # R' = ln(eps). If eps has norm -1 we must square it to get a solution of
+  # Pell's equation, which doubles the regulator:
+  #
+  #    (x + y sqrt(d))^2 = (x^2 + d y^2) + (2 x y) sqrt(d)
+  norm = x * x - d * y * y
+  assert norm in (1, -1), 'Incorrect unit.'
+  print('Fundamental unit: {} + {} sqrt({}), norm: {}'.format(x, y, d, norm))
+  if norm == -1:
+    x, y = x * x + d * y * y, 2 * x * y
+    dist = 2 * dist
+
+  assert x * x - d * y * y == 1, 'Incorrect solution.'
+  regulator = math.log(x + y * math.sqrt(d))
+  print('Regulator R: {:.3f} (estimate: {:.3f}), closest integer: {}'
+        .format(regulator, dist, round(regulator)))
+  print('Solution: x = {}, y = {}: {}^2 - {} * {}^2 = 1'
+        .format(x, y, x, d, y))
+
+  print(qc.stats())
+\end{pycodesmall}
+As derived in \secref{sec:algo}, the unit is squared if its norm is $-1$, and
+the estimate for the regulator is doubled. Then the program checks
+the solution with an assertion, prints the regulator $R$ computed from
+the exact unit (\PY{regulator}) next to the estimate from the measurement, and the
+rounded value. The last piece is the entry point:
+\begin{pycodesmall}
+if __name__ == '__main__':
+  app.run(main)
+\end{pycodesmall}
+The line \PY{qc.stats()} prints \PY{Gates : 0}, because the circuit was made
+with \PY{eager=True} and does not record the gate list. The statistic is not
+meaningful for this circuit, and the real counts are those of
+\secref{sec:circuit}.
+
+\subsection{A complete run}
+
+A run of \PY{main} uses random numbers for the two measurements, so the
+output of the unseeded program is not the same each time. The first lines
+(the peaks) are always the same, and the lines after \PY{Measurement...}
+that start with \PY{Measured} depend on the random draws. To make this
+document reproducible, we call \PY{main} from the interpreter after seeding
+numpy's random generator, with the default flags ($d = 13$, $N = 2$,
+$n = 8$, up to $16$ tries):
+\begin{pycode}
+>>> from absl import flags
+>>> flags.FLAGS(['pell'])
+['pell']
+>>> np.random.seed(0)
+>>> pell.main(['pell'])
+Pell's Equation.
+Pell: d = 13, grid = 2, n = 8 -> qubits: 20, table: 256
+Compute...
+Measurement...
+Final c:   0 phase: 0.000000 prob: 0.126
+Final c:  36 phase: 0.140625 prob: 0.092
+Final c:  71 phase: 0.277344 prob: 0.049
+Final c:  72 phase: 0.281250 prob: 0.032
+Final c: 107 phase: 0.417969 prob: 0.066
+Final c: 113 phase: 0.441406 prob: 0.045
+Final c: 143 phase: 0.558594 prob: 0.045
+Final c: 149 phase: 0.582031 prob: 0.066
+Final c: 184 phase: 0.718750 prob: 0.032
+Final c: 185 phase: 0.722656 prob: 0.049
+Final c: 220 phase: 0.859375 prob: 0.092
+Measured c1: 113 c2: 173 -> no result
+Measured c1: 143 c2: 113 -> no result
+Measured c1: 101 c2: 149 -> no result
+Measured c1: 107 c2: 220 -> period: 3.589
+Fundamental unit: 18 + 5 sqrt(13), norm: -1
+Regulator R: 7.169 (estimate: 7.178), closest integer: 7
+Solution: x = 649, y = 180: 649^2 - 13 * 180^2 = 1
+Circuit Statistics
+  Qubits: 20
+  Gates : 0
+\end{pycode}
+The program found the unit on the fourth pair. The first three pairs
+are $(113, 173)$, $(143, 113)$, and $(101, 149)$, which are not usable: $113$ and
+$143$ fold to the useless $113$, and $101$ folds to $101$ and is not near a
+multiple of $q/S = 35.7$ (it is between $71$ and $107$). The last pair is
+$c_1 = 107$ and $c_2 = 220$ (folded: $36$), which is the pair of the example in
+\secref{sec:step5}. The estimate $7.178$ of the regulator is $2 \cdot 3.589$,
+twice the estimate of $R'$ from $k = 3$, and the exact value is
+$\ln(649 + 180\sqrt{13}) = 7.169$. The last line, \PY{Gates : 0}, was explained
+above.
+
+
+%=================================================================
+\section{Checks and Experiments}
+\label{sec:checks}
+
+\subsection{The success probability for the example values}
+
+The distribution $P(c)$ depends only on $d$, $N$, and $n$, not on the random
+draws. So we can compute the probability that one \emph{pair} of
+measurements leads to the correct result exactly, without sampling: run the
+circuit once, then add up $P(c_1)P(c_2)$ over all pairs $(c_1, c_2)$ for which
+\PY{find_regulator} returns a result. For each pair we also checked that the
+returned unit is right, that is, that the solution $(x, y)$ that the
+program would print is the smallest solution of Pell's equation (computed
+independently from the first return of the continued fraction). Not a single
+pair gave a wrong answer: the check of Step 6 never accepts anything that is not a
+unit, and the loop over the divisors always returned the fundamental unit,
+never a power of it. The interpreter does this for $d = 13$ with the
+distribution \PY{c_probs} that we computed in the circuit above:
+\begin{pycode}
+>>> total, bad = 0.0, 0
+>>> for c1 in range(size):
+...   for c2 in range(size):
+...     r = pell.find_regulator(13, 2, size, c1, c2)
+...     if r:
+...       _, x, y = r
+...       if x * x - 13 * y * y == -1:
+...         x, y = x * x + 13 * y * y, 2 * x * y
+...       total += c_probs[c1] * c_probs[c2]
+...       bad += (x, y) != (649, 180)
+>>> round(float(total), 4), bad
+(0.3405, 0)
+\end{pycode}
+The probability that a pair works is $p = 0.3405$ for $d = 13$. The
+number of tries is geometric. The program makes up to $16$ pairs, so the probability
+that it finds the solution is $1 - (1 - p)^{16} = 0.9987$, and it needs
+$1/p \approx 3$ pairs on average. \tabref{tab:good} lists the seven combinations
+from the source comment, run with the circuit (qubits as in the comment).
+The last column is the wall-clock time of the circuit run in seconds
+on the Mac that produced this document, with three or four runs in parallel;
+the runs with $23$ qubits are slow ($2^{23}$ amplitudes in the state vector).
+\begin{table}
+\caption{The seven parameter sets of the source file. qb: qubits. $R'$ and $S =
+  NR'$. $q = 2^n$. $P(0)$: probability of the result $c = 0$. $p$: exact
+  probability that one pair of measurements gives the correct solution.
+  $p_{16} = 1 - (1 - p)^{16}$: probability that a run of the program with
+  \PY{--shots=16} succeeds. s: seconds for the circuit.}
+\label{tab:good}
+\begin{center}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}rrrrrrrrrrr@{}}
+\toprule
+$d$ & $N$ & $n$ & qb & $R'$ & $S$ & $q$ & $P(0)$ & $p$ & $p_{16}$ & s \\
+\midrule
+7 & 3 & 8 & 20 & 2.769 & 8.31 & 256 & 0.108 & 0.332 & 0.9984 & 1.6 \\
+13 & 2 & 8 & 20 & 3.584 & 7.17 & 256 & 0.126 & 0.341 & 0.9987 & 1.6 \\
+2 & 9 & 8 & 19 & 0.881 & 7.93 & 256 & 0.125 & 0.353 & 0.9991 & 0.8 \\
+6 & 4 & 8 & 19 & 2.292 & 9.17 & 256 & 0.107 & 0.365 & 0.9993 & 0.8 \\
+13 & 3 & 9 & 23 & 3.584 & 10.75 & 512 & 0.084 & 0.355 & 0.9991 & 24.3 \\
+19 & 2 & 9 & 23 & 5.829 & 11.66 & 512 & 0.077 & 0.324 & 0.9981 & 24.8 \\
+29 & 2 & 9 & 23 & 4.942 & 9.88 & 512 & 0.094 & 0.344 & 0.9988 & 24.2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+The qubit numbers of the table agree with the source comment. For the other
+entries of the comment, the interpreter computes the fundamental unit of each
+$d$ (the first return to $Q = 1$), and its regulator and norm:
+\begin{pycode}
+>>> def fundamental(d):
+...   for j, (ideal, delta, x, y) in enumerate(pell.reduced_ideals(d)):
+...     if j > 0 and ideal == (1, 0):
+...       return j, round(delta, 2), x, y, x * x - d * y * y
+>>> for d in (7, 13, 2, 6, 19, 29):
+...   print(d, fundamental(d))
+7 (4, 2.77, 8, 3, 1)
+13 (5, 3.58, 18, 5, -1)
+2 (1, 0.88, 1, 1, -1)
+6 (2, 2.29, 5, 2, 1)
+19 (6, 5.83, 170, 39, 1)
+29 (5, 4.94, 70, 13, -1)
+\end{pycode}
+The tuples are $(m, R', x, y, \text{norm})$. They agree with the comment: $R' = 2.77$,
+$3.58$, $0.88$, $2.29$, $5.83$, $4.94$. The solutions are the units themselves for the norm
+$+1$ ($d = 7$: $(8,3)$; $d = 6$: $(5,2)$; $d = 19$: $(170,39)$) and their squares for the
+norm $-1$ ($d = 13$: $(649,180)$; $d = 2$: $(3,2)$ from $(1,1)$; $d = 29$:
+$(9801,1820)$ from $(70,13)$), as in the comment.
+
+The probability that a pair works is between $0.32$ and $0.37$ for all
+parameter sets, and every run with $16$ pairs succeeds with probability above
+$0.998$. A given run of the unseeded program can still fail, with a
+probability below $0.2\%$.
+
+\subsection{Where the failures come from}
+
+Of the pairs that do not work, a fraction involves the result $c = 0$, which has
+probability $P(0) = 0.1259$ for $d = 13$ (the probability that at
+least one of two results is $0$ is $1 - (1 - P(0))^2 = 0.236$). The rest is
+more interesting. We sort the results $c$ into classes: $c = 0$, the class
+``$k$'' for $c$ (after folding to $c' \leq q/2$) within $3$ of $kq/S$, and
+``other''. \tabref{tab:classes} gives the mass of each class and, in each
+cell, the probability that a pair of this class succeeds. The cells add up to
+$p$ = 0.3405.
+\begin{table}
+\caption{Classes of the first and second result ($d = 13$, $N = 2$, $q = 256$)
+  and the probability that a pair of this class gives the correct solution;
+  ``--'' means that no pair of the cell succeeds. The first result $c_1$ is the
+  row, the second result $c_2$ the column.}
+\label{tab:classes}
+\begin{center}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+$c_1$ class & mass & \multicolumn{5}{c}{$c_2$ class: probability of success} \\
+ & & 0 & 1 & 2 & 3 & other \\
+\midrule
+0 & 0.126 & -- & -- & -- & -- & -- \\
+1 & 0.232 & -- & 0.049 & 0.040 & 0.030 & 0.062 \\
+2 & 0.189 & -- & 0.038 & -- & 0.023 & 0.027 \\
+3 & 0.143 & -- & 0.032 & 0.026 & -- & 0.014 \\
+other & 0.310 & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+Reading the table: a pair can only work if $c_1$ is in one of the classes
+$1$, $2$, $3$. Class $0$ and the other class never work in the row. The class of the
+second result matters much less. For $c_1$ in the class $1$, the first result decides.
+Of the values $33, \ldots, 38$ (after folding) in the class, only $c_1 = 35$ and $36$
+(and the mirror images $221$ and $220$) lie inside the
+tolerance of Step 6, and with them a pair works for every $c_2$ whose folded value
+is larger than $c_1$, also with $c_2$ in the class ``other'': the expansion of
+$c_1/c_2$ then starts with $[0; a_1, \ldots]$, the convergents are $0/1$,
+$1/a_1$, \ldots, so $k = 1$ comes second whatever $c_2$ is, and $k = 1$ is the
+true $k$ of $c_1$. For a smaller $c_2$ it works in some cases. The values
+$33$, $34$, $37$, $38$ never work, because they are too far from the peak. In the
+column ``other'' the class $1$ row has $0.062$ of the $0.232\cdot 0.310 = 0.072$ of
+the pairs, that is $86\%$. The check of Step 6 does the rest. For
+$c_1$ in class $2$, the pair with $c_2$ in class $2$ does not work (common
+factor $2$, the candidate is $S/2$), likewise for class $3$ with $c_2$ in class $3$.
+This is the pattern that the source file describes: ``a result can be $0$, it can be
+far away from a multiple of $q/S$, or $k$ and $l$ can have a common factor''.
+Only the result $c_1$ enters into $S = kq/c_1$, and $c_2$ only helps
+to find $k$. The class ``other'' has the mass $0.31$, which includes
+both the useless folded $k = 4$ peaks ($0.0896$) and the tails between the peaks.
+
+\subsection{What fails when the parameters are too small}
+
+The program needs $q$ large enough compared to $S^2$, and $S$ large enough
+(not too coarse a grid). \tabref{tab:sweep13} lists, for $d = 13$, the exact
+probability $p$ that a pair works, for grids $N = 1, 2, 3, 4, 6$ and $n = 5, \ldots, 10$. Each cell
+has two numbers. The first is for the program as it is. The second is for a
+copy of \PY{find_regulator} in which the limit $\sqrt{q/3}$ is replaced by
+$\sqrt{q}$ (a script, not a change of the source), to see what the data alone
+allow. The distributions are from the Fourier transform of the fibers
+(\equref{eq:pc}), which we showed to agree with the circuit.
+\begin{table}
+\caption{Probability $p$ that a pair of measurements gives the solution for $d =
+  13$, for the source's \PY{find_regulator} / for the same function with the
+  limit $\sqrt{q/3}$ replaced by $\sqrt{q}$.}
+\label{tab:sweep13}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}rrcccccc@{}}
+\toprule
+$N$ & $S$ & $n=5$ & $n=6$ & $n=7$ & $n=8$ & $n=9$ & $n=10$ \\
+\midrule
+1 & 3.58 & 0.25 / 0.25 & 0.24 / 0.27 & 0.24 / 0.25 & 0.22 / 0.24 & 0.26 / 0.30 & 0.25 / 0.26 \\
+2 & 7.17 & 0.00 / 0.00 & 0.00 / 0.36 & 0.36 / 0.36 & 0.34 / 0.35 & 0.34 / 0.39 & 0.36 / 0.40 \\
+3 & 10.75 & 0.00 / 0.00 & 0.00 / 0.00 & 0.00 / 0.34 & 0.00 / 0.35 & 0.35 / 0.38 & 0.35 / 0.38 \\
+4 & 14.34 & 0.00 / 0.00 & 0.00 / 0.00 & 0.00 / 0.00 & 0.00 / 0.35 & 0.00 / 0.35 & 0.35 / 0.36 \\
+6 & 21.51 & 0.00 / 0.00 & 0.00 / 0.00 & 0.00 / 0.00 & 0.00 / 0.00 & 0.00 / 0.33 & 0.00 / 0.33 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+The table shows two kinds of failure. First, for $n$ too small, $p$ is $0$.
+With the source's limit, $p > 0$ appears from $q \approx 3(S - 1)^2$ on:
+$q = 128$ for $N = 2$ ($3 (S - 1)^2 = 114$), $q = 512$ for $N = 3$
+($285$), and $q = 1024$ for $N = 4$ ($534$) and nothing for $N = 6$ with $n \leq 10$
+($1262$). This is the cutoff of the program, not a property of the data. Without the
+cutoff, the algorithm works when $q/S^2 \geq 1.11$ in this table (for example,
+$N = 6$ and $n = 9$, $q = 512$, $S = 21.51$), and fails when $q/S^2 \leq 0.62$, in agreement
+with the estimate $q > S^2$ of \secref{sec:step5}. The threshold lies somewhere between.
+The table for $d = 2$ is consistent: without the cutoff, $N = 9$ ($S = 7.93$)
+works at $n = 6$ ($q/S^2 = 1.02$) and fails at $n = 5$ ($0.51$).
+So the condition $q > 3S^2$ of the source is sufficient in our tests, and
+conservative by a factor of about $3$. It is not necessary.
+
+Second, a grid that is too coarse. For $d = 13$, $N = 1$ already works
+($S = 3.58$), with $p \approx 0.24$, and the value of $n$ hardly matters. For
+$d = 2$ ($R' = 0.881$) \tabref{tab:sweep2} shows the failure.
+\begin{table}
+\caption{Same as \tabref{tab:sweep13} for $d = 2$.}
+\label{tab:sweep2}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}rrcccccc@{}}
+\toprule
+$N$ & $S$ & $n=5$ & $n=6$ & $n=7$ & $n=8$ & $n=9$ & $n=10$ \\
+\midrule
+1 & 0.88 & 0.00 / 0.00 & 0.00 / 0.00 & 0.00 / 0.00 & 0.00 / 0.00 & 0.00 / 0.00 & 0.00 / 0.00 \\
+2 & 1.76 & 0.02 / 0.02 & 0.02 / 0.04 & 0.02 / 0.02 & 0.00 / 0.01 & 0.00 / 0.00 & 0.00 / 0.00 \\
+3 & 2.64 & 0.30 / 0.30 & 0.28 / 0.33 & 0.25 / 0.27 & 0.28 / 0.28 & 0.24 / 0.26 & 0.26 / 0.27 \\
+4 & 3.53 & 0.30 / 0.30 & 0.27 / 0.41 & 0.36 / 0.36 & 0.25 / 0.26 & 0.28 / 0.28 & 0.25 / 0.25 \\
+6 & 5.29 & 0.00 / 0.34 & 0.33 / 0.33 & 0.32 / 0.33 & 0.29 / 0.34 & 0.32 / 0.35 & 0.33 / 0.33 \\
+9 & 7.93 & 0.00 / 0.00 & 0.00 / 0.56 & 0.00 / 0.48 & 0.35 / 0.36 & 0.34 / 0.35 & 0.39 / 0.39 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+The row $N = 1$ ($S = 0.88$) has $p = 0$ for all $n$, the row $N = 2$
+($S = 1.76$) has $p \leq 0.04$ and is $0.00$ for $n \geq 9$, and the rows from
+$N = 3$ ($S = 2.64$) work. A simple argument
+explains this. The first peak is at $c = q/S$. The post-processing folds
+every result to $c \leq q/2$. If $S < 2$, then $q/S > q/2$, and the peak with
+$k = 1$ is above $q/2$ and is not usable (\secref{sec:algo}). The higher peaks
+are not better: they wrap around $q$, and their residues are no longer multiples
+of $q/S$. For $S = 1.76$ the peak $k = 2$ lands at $2q/S - q = 0.136\,q$, for
+example. The
+number $S$ must be larger than $2$. The comment in the source, ``the grid must not
+be too coarse'', is correct. The requirement is $S > 2$, that is, $N > 2/R'$.
+
+Now the same failures in the program. We run \PY{main} with $n = 6$
+($q = 64 < 3S^2 = 154$), seeded, and with at most $6$ pairs
+(\PY{--shots=6}), and with $d = 2$ and grid $1$:
+\begin{pycode}
+>>> flags.FLAGS(['pell', '--d=13', '--grid=2', '--nbits=6', '--shots=6'])
+['pell']
+>>> np.random.seed(0)
+>>> pell.main(['pell'])
+Pell's Equation.
+Pell: d = 13, grid = 2, n = 6 -> qubits: 16, table: 64
+Compute...
+Measurement...
+Final c:   0 phase: 0.000000 prob: 0.127
+Final c:   9 phase: 0.140625 prob: 0.116
+Final c:  18 phase: 0.281250 prob: 0.088
+Final c:  27 phase: 0.421875 prob: 0.055
+Final c:  28 phase: 0.437500 prob: 0.029
+Final c:  36 phase: 0.562500 prob: 0.029
+Final c:  37 phase: 0.578125 prob: 0.055
+Final c:  46 phase: 0.718750 prob: 0.088
+Final c:  55 phase: 0.859375 prob: 0.116
+Measured c1:  30 c2:  43 -> no result
+Measured c1:  36 c2:  29 -> no result
+Measured c1:  23 c2:  37 -> no result
+Measured c1:  26 c2:  55 -> no result
+Measured c1:  55 c2:  18 -> no result
+Measured c1:  46 c2:  28 -> no result
+Could not find the regulator, try another grid or more nbits.
+Circuit Statistics
+  Qubits: 16
+  Gates : 0
+>>> flags.FLAGS(['pell', '--d=2', '--grid=1', '--nbits=8', '--shots=6'])
+['pell']
+>>> np.random.seed(0)
+>>> pell.main(['pell'])
+Pell's Equation.
+Pell: d = 2, grid = 1, n = 8 -> qubits: 17, table: 256
+Compute...
+Measurement...
+Final c:   0 phase: 0.000000 prob: 1.000
+Measured c1:   0 c2:   0 -> no result
+Measured c1:   0 c2:   0 -> no result
+Measured c1:   0 c2:   0 -> no result
+Measured c1:   0 c2:   0 -> no result
+Measured c1:   0 c2:   0 -> no result
+Measured c1:   0 c2:   0 -> no result
+Could not find the regulator, try another grid or more nbits.
+Circuit Statistics
+  Qubits: 17
+  Gates : 0
+\end{pycode}
+In the first run the peaks are there ($q/S = 8.93$, and the results $9$, $18$,
+$27$, $36$, \ldots), but no pair works, and the program ends with the
+message to try another grid or more \PY{nbits}. The pair $(55, 18)$ is made
+of two good peaks (it folds to $9$ and $18$, so $k = 1$ and $l = 2$), and is rejected only by the cutoff:
+the candidate $S = 64/9 = 7.1$ is above \PY{limit + 1} $= \sqrt{64/3} + 1 = 5.6$.
+\begin{pycode}
+>>> print(pell.find_regulator(13, 2, 64, 55, 18))
+None
+\end{pycode}
+The second run ($d = 2$, grid $1$, $n = 8$) shows a grid that is too coarse. For $d = 2$ the ideals are
+$0.88$ apart, closer than one grid point, so at every $k$ the last ideal is less
+than one grid point behind, and $f(k) = (\ca, 0)$ for all $k$. The function is
+constant, the probability is $1$ at $c = 0$, and every pair is useless.
+(The runs print \PY{Gates : 0}, as explained.)
+
+\subsection{Cost: the lookup against the direct way and against modular arithmetic}
+
+\tabref{tab:gates} in \secref{sec:circuit} compared the tree with the direct
+way for a synthetic table. \tabref{tab:realgates} does the same for the real
+tables of the seven parameter sets.
+\begin{table}
+\caption{Gates of the lookup circuit for the real table of each parameter
+  set. ``Value bits'': number of output qubits. ``Direct'': Toffoli gates of
+  the direct way for the same table.}
+\label{tab:realgates}
+\begin{center}
+\begin{tabular}{@{}rrrrrrrr@{}}
+\toprule
+$d$ & $N$ & $n$ & value bits & Toffoli & set bits & all gates & direct \\
+\midrule
+7 & 3 & 8 & 5 & 508 & 328 & 3632 & 4592 \\
+13 & 2 & 8 & 5 & 508 & 286 & 3590 & 4004 \\
+2 & 9 & 8 & 4 & 508 & 379 & 3683 & 5306 \\
+6 & 4 & 8 & 4 & 508 & 350 & 3654 & 4900 \\
+13 & 3 & 9 & 6 & 1020 & 687 & 7319 & 10992 \\
+19 & 2 & 9 & 6 & 1020 & 786 & 7418 & 12576 \\
+29 & 2 & 9 & 6 & 1020 & 684 & 7316 & 10944 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+The tree needs $2q - 4$ Toffoli gates ($508$ for $n = 8$ and $1020$ for $n = 9$), independent of
+the table. The direct way needs $2n - 2$ Toffoli gates per set bit, which is
+$14$ for $n = 8$ and between $7.9$ and $12.3$ times as many Toffoli gates in total
+for the seven tables. So the tree is the right
+choice for a table. In both cases the size grows like $q$, which is
+exponential in $n$. The lookup of the efficient circuit would have
+a size polynomial in $n$ and $\log d$, but we have no number for it, since we
+did not implement it. To get a feeling for what polynomial-size reversible
+arithmetic costs in qcc, \tabref{tab:ofcmp} gives the gate count of the
+modular exponentiation circuit of the order finding program for three small
+numbers, built without being simulated.
+\begin{table}
+\caption{Gate counts of the circuit of \PY{src/order_finding.py} (modular
+  exponentiation and inverse QFT) for the number $N$ and base $a$. The table is for scale
+  only, it is another problem.}
+\label{tab:ofcmp}
+\begin{center}
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+$N$ & $a$ & qubits & all gates \\
+\midrule
+15 & 7 & 18 & 10297 \\
+21 & 2 & 22 & 20271 \\
+35 & 3 & 26 & 35797 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+For $N = 15$ (qubits $18$) the order finding circuit has more gates than the lookup
+for $n = 8$ ($20$ qubits). For small sizes the table is cheaper than ideal
+arithmetic. Its size doubles with every added bit of $n$, while the arithmetic
+grows polynomially, so for large instances the table is hopeless, and the
+efficient circuit is needed. Where the crossing is cannot be said from these
+numbers, because the ideal arithmetic of Hallgren's circuit is not the
+modular arithmetic of the order finding program.
+
+%=================================================================
+\section{What Is Simulated, What Is Not, and the Relation to Shor's Algorithm}
+\label{sec:limits}
+
+\subsection{What the program does and does not do}
+
+\begin{itemize}
+\item The quantum state of $19$ to $23$ qubits is simulated exactly (in
+  single precision). The circuit contains Hadamard gates, the lookup, and
+  the inverse QFT. This part is faithful to the algorithm.
+\item The function is evaluated by a table, which is made classically for all
+  $k < q$. The table takes $q$ steps and the lookup circuit has $2q - 4$ Toffoli
+  gates. Neither scales: the table is exponential in the number of qubits $n$, and
+  $n$ itself must grow with $S^2$, so with $R'^2$, which is exponential in the
+  number of digits of $d$ for some $d$.
+\item The measurement is not simulated by collapsing the state. The program
+  computes the probability of each result and draws two samples from
+  it. This gives the same distribution as two runs of the circuit, which
+  can be justified as in order finding, where the same is done.
+\item The classical post-processing finds the unit with baby steps along the cycle
+  of ideals. For small $d$ this makes the quantum part unnecessary:
+  the loop over \PY{reduced_ideals} alone, up to the first return to $\ca$, finds
+  $\varepsilon$ in $m$ steps ($m = 5$ for $d = 13$). The program is a demonstration of
+  the quantum part, not a faster way to solve Pell's equation for small $d$.
+  In the general algorithm, this check is one giant-step computation.
+\item The program does not use noise, error correction, or a real device.
+\end{itemize}
+
+\subsection{Relation to order finding}
+
+The file \PY{src/order_finding.py} finds the order $r$ of $a$ modulo $N$, and
+\PY{src/pell.py} follows its structure:
+\begin{center}
+\small
+\begin{tabular}{@{}p{2.9cm}p{4.0cm}p{4.0cm}@{}}
+\toprule
+ & order finding & Pell \\
+\midrule
+function & $a^x \bmod N$, period $r$ (whole number) & $f(k)$ on the cycle
+of ideals, period $S = N R'$ (irrational) \\
+second register & modular multiplications & table lookup ($2q - 4$ Toffoli gates) \\
+inverse QFT & \PY{inverse_qft}, with swaps & the same function \\
+measurement & probabilities from the state vector & the same, with a reshape to \PY{size} rows \\
+result & phase $c/q \approx k/r$, one measurement & $c_1/c_2 \approx k/l$, two measurements \\
+post-processing & continued fraction of $c/q$, denominator $r$ & continued fraction of $c_1/c_2$,
+then the check in the cycle of ideals \\
+folding $c \to q - c$ & not needed & needed, loses peaks with $k > S/2$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Both programs measure only the first register, and sum over the
+values of the other registers when they compute the probabilities, as the
+comment in \PY{order_finding.py} explains.
+
+\subsection{Connection to Shor's algorithm}
+
+Shor's algorithm \citep{paper:shor} factors a number $N$ by finding the
+order of a random $a$ modulo $N$. Order finding and Pell's equation are both
+\emph{hidden period} problems: a function on the whole numbers (or on the
+real numbers) is given, it is periodic, and the period is the answer. In
+order finding the period is a whole number below $N$, in Pell's problem it is
+the real number $R'$, which makes the Fourier sampling and the
+post-processing harder. The group behind the first is $(\Z/N\Z)^*$, finite,
+and behind the second the cycle of reduced ideals, which is a circle of
+circumference $R'$. Neither problem is known to be solvable classically in
+polynomial time.
+
+%=================================================================
+\section{Beyond}
+\label{sec:beyond}
+
+\textbf{A small improvement that we measured.} The post-processing folds
+$c$ to $\min(c, q - c)$ and loses the peaks with $k > S/2$. A variant tries
+both $c$ and $q - c$ for each result (four combinations of the pair), without folding,
+and accepts the first that gives a unit. We tested this with a script (not a
+change of the source) on the same distributions.
+\tabref{tab:variant} shows the probability $p$ that a pair works, for the
+program and for the variant. In both columns, all results are right.
+\begin{table}
+\caption{Probability $p$ that a pair gives the correct solution: the
+  program (folding) and the variant that tries $c$ and $q - c$.}
+\label{tab:variant}
+\begin{center}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$d$ & $N$ & $n$ & program & variant \\
+\midrule
+7 & 3 & 8 & 0.332 & 0.442 \\
+13 & 2 & 8 & 0.341 & 0.525 \\
+2 & 9 & 8 & 0.353 & 0.510 \\
+6 & 4 & 8 & 0.365 & 0.533 \\
+13 & 3 & 9 & 0.355 & 0.494 \\
+19 & 2 & 9 & 0.324 & 0.457 \\
+29 & 2 & 9 & 0.344 & 0.489 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+The variant raises $p$ from about $0.34$ to about $0.5$, so that the expected
+number of pairs drops from about $3$ to about $2$. We do not claim that this is
+useful beyond this small example.
+
+\textbf{Larger instances.} To go beyond this demonstration one needs three
+changes. First, the function must be computed with ideal arithmetic (giant
+steps) instead of a table, which needs many more qubits for larger $d$. Second,
+the unit is too large to write down. The algorithm outputs the regulator, and the
+check in Step 6 is done with giant steps. Third, the analysis of the
+sampling for the approximately periodic function must be done with care, to
+make sure that the probability of a useful result is bounded from below for all
+$d$. This is what \citet{hallgren2007} does. Later work generalized the
+approach to the unit group of number fields of higher degree. We do not
+discuss it here.
+
+\textbf{Related problems.} The principal ideal problem (given an ideal, decide if
+it is principal and find a generator) is solved by the same method, in the same
+paper. The structure is the same as in this document: a periodic function
+on a group, here a circle, with an irrational period, which is found with a
+Fourier transform.
+
+%=================================================================
+\section{Summary}
+\label{sec:summary}
+
+Pell's equation $x^2 - d\,y^2 = 1$ is solved by the fundamental unit
+$\varepsilon = x + y\sqrt{d}$ of the ring $\Z[\sqrt{d}]$, or by its square. The
+logarithm $R' = \ln\varepsilon$ is the circumference of the cycle of reduced
+ideals, which the continued fraction of $\sqrt{d}$ visits one after
+another. The distance along the cycle makes a function $h$ with the period
+$R'$, and the program samples it on a grid, $f(k)$, which is almost periodic with
+the period $S = NR'$. The quantum algorithm is Fourier sampling as in order
+finding: Hadamard gates, the function in a second register, the inverse QFT, and a
+measurement, with peaks of the probability near the multiples of $q/S$. Two
+measurements give $c_1/c_2 \approx k/l$, a convergent of the continued fraction
+finds $k$, and the period $S \approx kq/c_1$ is checked by walking the cycle,
+which yields the unit.
+
+The program computes the function with a lookup table, with a circuit
+of $2q - 4$ Toffoli gates, instead of the efficient ideal arithmetic, so it
+does not scale, but it prepares exactly the state of the algorithm. For
+$d = 13$ it needs $20$ qubits, and one pair of measurements works with probability
+$0.34$. We proved the formulas that the code relies on, found that the
+source's statements hold with the following corrections: the ideal $I_j$ is exactly the
+set of multiples of $\theta_j$, the condition $q > 3S^2$ is conservative
+(about $q > S^2$ works), the peaks with $k > S/2$ are lost by the folding of
+$c$, and the closest integer to $R$ does not by itself identify the
+solution. All numbers in this document were produced by running the code.
+
+%=================================================================
+\begin{thebibliography}{99}
+
+\bibitem[Hallgren(2007)]{hallgren2007}
+S.~Hallgren.
+Polynomial-time quantum algorithms for Pell's equation and the principal
+  ideal problem.
+\emph{Journal of the ACM}, 54(1), 2007.
+The first version appeared in the Proceedings of the 34th Annual ACM
+  Symposium on Theory of Computing, 2002.
+
+\bibitem[Lenstra(2002)]{lenstra2002}
+H.~W. Lenstra, Jr.
+Solving the Pell equation.
+\emph{Notices of the American Mathematical Society}, 49(2):182--192, 2002.
+
+\bibitem[{Shor}(1994)]{paper:shor}
+P.~W. {Shor}.
+Algorithms for quantum computation: Discrete logarithms and factoring.
+In \emph{Proceedings 35th Annual Symposium on Foundations of Computer
+  Science}, pp. \hbox{124--134}, 1994.
+\doi{10.1109/SFCS.1994.365700}.
+
+\end{thebibliography}
+
+\end{document}

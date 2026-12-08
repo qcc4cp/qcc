@@ -1,0 +1,2417 @@
+\documentclass{EngC}
+\usepackage{soul}
+% Feynman path-sum simulation of quantum circuits, explained with a
+% two-qubit example and the code in src/feynman.py. The document class
+% EngC.cls is the book's class, copied from ~/qcc-v2. The macros below are
+% borrowed from the book's main.tex and macros.tex.
+%
+% Build (minted calls latexminted, which TeX Live allows in its default
+% restricted shell-escape mode):
+%   latexmk -pdf feynman.tex
+%
+\usepackage{amsthm}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{comment}
+\usepackage{datetime}
+\usepackage{caption}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{nicefrac}
+\usepackage{etoolbox}
+\usepackage{nicematrix}
+\usepackage[numbers,comma]{natbib}
+\setcitestyle{authoryear,open={(},close={)},citesep={,}}
+
+%-----------------------------------------------------------------
+% == Minted - Syntax coloring (as in the book's main.tex) =========
+%-----------------------------------------------------------------
+\usepackage{minted}
+\usemintedstyle{bw}
+
+%-----------------------------------------------------------------
+% == The following is borrowed from the book's macros.tex =========
+%-----------------------------------------------------------------
+\usepackage{tikz}
+\usetikzlibrary{quantikz}
+\usetikzlibrary{shadows.blur}
+\usetikzlibrary{arrows.meta}
+\usetikzlibrary{calc}
+
+\tikzset{
+  thin lines
+}
+\tikzset{
+  slice/.append style={darkgray!90}
+}
+\tikzset{
+  operator/.append style={
+      blur shadow={shadow blur steps=5,shadow xshift=1pt,shadow yshift=-1pt}}
+      }
+\tikzset{
+  circlewc/.append style={
+      blur shadow={fill=white,shadow blur steps=5,shadow xshift=1pt,shadow yshift=-1pt}}
+}
+% This makes the black round dots in circuit diagrams a little bigger.
+\def\phscale{1.25}
+\tikzset{
+  ophase/.append style={minimum size=4pt},
+}
+
+% Code formatting, based on minted. The book's pycode also sets
+% escapeinside=~~. The Python code in this document uses ~ and | as
+% operators, so the escapes are left out here.
+\def\shiftcodeleft{-10pt}
+\BeforeBeginEnvironment{minted}{\vspace{-5pt}}
+\AfterEndEnvironment{minted}{\vspace{-5pt}}
+\def\framesep{1.6mm}
+\newminted{py}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\footnotesize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+\newminted{text}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\footnotesize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+\setminted[py]{fontfamily=courier}
+\setminted[text]{fontfamily=courier}
+% A smaller variant for program output with long lines.
+\newminted[textcodesmall]{text}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\scriptsize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+
+% bmatrix shortcuts. This sequence enables adding [r] to pmatrix.
+\makeatletter
+\renewcommand*\env@matrix[1][c]{\hskip -\arraycolsep
+  \let\@ifnextchar\new@ifnextchar
+  \array{*\c@MaxMatrixCols #1}}
+\makeatother
+\def\bmat{\begin{pmatrix}}
+\def\bmatr{\begin{pmatrix}[r]}
+\def\emat{\end{pmatrix}}
+
+\DeclareMathOperator{\re}{Re}
+\DeclareMathOperator{\im}{Im}
+\DeclareMathOperator{\diag}{diag}
+\allowdisplaybreaks
+% The book's text block is narrow; let TeX stretch spaces a little more
+% before it lets inline code stick out into the margin.
+\setlength{\emergencystretch}{2em}
+
+\newcommand{\PY}[1]{\mintinline{text}{#1}}
+\newcommand{\PYL}[1]{%
+  \href{http://www.github.com/qcc4cp/qcc/blob/main/src/#1}{\PY{#1}}%
+}
+\newcommand\CC{C\nolinebreak[4]\hspace{-.05em}\raisebox{.2ex}{\small{++}}}
+% \kern, unlike the book's \hspace, keeps TeX from breaking a line inside
+% the name.
+\newcommand\CNOT{\textit{CN\kern-0.5pt O\kern-0.4pt T}}
+\newcommand\CCX{{\it C\kern-0.5pt C\kern-0.5ptX}}
+\newcommand{\zero}{\ket{0}}
+\newcommand{\one}{\ket{1}}
+\newcommand{\BigO}[1]{\mathcal{O}\bigl(#1\bigr)}
+\newcommand{\iu}{{i\mkern1mu}}
+\newcommand{\rfrac}[2]{\nicefrac{#1}{#2}}
+\def\rhalf{\rfrac{1}{2}}
+\newcommand\kouters[1]{\ensuremath{|#1\rangle\kern-0.6pt\langle #1|}}
+\newcommand\kouter[2]{\ensuremath{|#1\rangle\kern-0.6pt\langle #2|}}
+\def\etal{et\penalty50\ al.}
+\def\figurename{Figure}
+\def\tablename{Table}
+\def\sectionname{Section}
+\def\eqname{Equation}
+\newcommand{\figref}[1]{\figurename~\ref{#1}}
+\newcommand{\tabref}[1]{\tablename~\ref{#1}}
+\newcommand{\secref}[1]{\sectionname~\ref{#1}}
+\newcommand{\equref}[1]{\eqname~(\ref{#1})}
+\newcommand\dfootnote[1]{.\footnote{#1}}
+\newcommand\cfootnote[1]{,\footnote{#1}}
+\urlstyle{rm}
+
+%% The main environment for circuit diagrams.
+\newenvironment{qcc}
+  { \center%
+    \quantikz[style={phase/.append style={scale=\phscale}}]%
+  }{%
+    \endquantikz%
+    \endcenter%
+  }%
+
+\newcommand{\findcode}[1]{%
+\vspace{0.3cm}
+\begin{minipage}{1.5cm}
+  \hspace{-25pt}
+  \begin{tikzpicture}
+    \node[draw, rounded corners, fill=gray!15, minimum height=1cm, minimum width=1cm,blur shadow={shadow blur steps=5}] {\sffamily\Large PY};
+  \end{tikzpicture}
+  \end{minipage}\hspace{-25pt}
+\begin{minipage}{0.90\textwidth}
+  {\bf Find the code}\hfill\break
+  In file \href{http://www.github.com/qcc4cp/qcc/blob/main/#1}{\PY{#1}}
+\end{minipage}\hfill
+\vspace{0.12cm}%
+}
+
+\hyphenation{Ha-da-mard}
+\hyphenation{con-trolled}
+
+%-----------------------------------------------------------------
+% == Macros for this document =====================================
+%-----------------------------------------------------------------
+% Matrix element <a|G|b>.
+\newcommand{\mel}[3]{\langle #1 | #2 | #3 \rangle}
+\providecommand{\doi}[1]{doi:\href{https://doi.org/#1}{\nolinkurl{#1}}}
+
+\begin{document}
+
+% Title page as in the book's FM.tex.
+\begin{titlepage}
+\title{Simulating Quantum Circuits with Feynman Paths}
+\subtitle{Version: \today, \currenttime}
+\author{}
+\maketitle
+\end{titlepage}
+
+\tableofcontents
+
+\chapter{Simulating Quantum Circuits with Feynman Paths}
+\label{chap:feynman}
+
+qcc simulates a circuit by storing its full state vector, $2^n$ amplitudes
+for $n$ qubits, and by updating all of them with every gate. This chapter
+describes a second way to simulate a circuit, the Feynman path sum. It
+computes one amplitude at a time, as a sum with one term for every sequence
+of basis states that picks one basis state after each gate. It needs almost
+no memory. We work through a two-qubit example and write out every matrix,
+vector, and sum. Then we run the same example through the code in
+\PY{src/feynman.py}, check it against qcc's state vector, and measure when
+each of the two methods is faster.
+
+%=================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Almost every program in qcc simulates a quantum circuit in the same
+way.\footnote{The exceptions are \PY{libq}, a sparse simulator in
+\PY{src/libq} that stores only the nonzero amplitudes, which the book
+describes in its section on sparse representation, and the path sum of this
+chapter.} The state of $n$ qubits is a
+vector of $2^n$ complex amplitudes, and every gate updates all of them. This
+approach is called a \emph{Schr\"odinger simulation}, because it follows the
+full state through time, just like the Schr\"odinger equation does. It is
+simple and fast, but the memory doubles with every qubit. By default, qcc
+stores amplitudes in single precision, 8~bytes each:
+\begin{center}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+Qubits $n$ & Amplitudes $2^n$ & Memory \\
+\midrule
+10 & 1{,}024 & 8 KiB \\
+20 & 1{,}048{,}576 & 8 MiB \\
+30 & $1.07 \times 10^{9}$ & 8 GiB \\
+40 & $1.10 \times 10^{12}$ & 8 TiB \\
+50 & $1.13 \times 10^{15}$ & 8 PiB \\
+\bottomrule
+\end{tabular}
+\end{center}
+A laptop with 16~GiB of memory can hold the state of at most 30~qubits.
+
+In 1948, Richard Feynman described quantum mechanics in a different way
+\citep{feynman1948}. Quantum mechanics does not assign a single path to a
+particle that moves from a point $A$ to a point $B$. Instead, every possible
+path contributes a complex number, and the amplitude for arriving at $B$ is
+the sum of these numbers over all paths.
+
+For a quantum circuit, a path is a sequence of basis states, one after each
+gate. Each path contributes a complex number, its \emph{weight}. Adding up
+the weights of all paths that end in a basis state $\ket{y}$ gives the
+amplitude of $\ket{y}$ in the final state. This is called the
+\emph{Feynman path sum}, or the \emph{sum over histories}
+\citep{feynman-sim}. It needs very little memory, because it looks at one
+path at a time, but its run time grows with the number of paths.
+\citet{bernstein1997} used this idea to prove that a classical computer can
+simulate every quantum computation with a polynomial amount of memory, at
+the price of exponential run time. The book's chapter on simulation
+infrastructure mentions the method only briefly
+\citep{feynman-sim, Frank_2009}. It calls it the Schr\"odinger--Feynman
+simulation technique. In research papers, that name usually means the
+hybrid of the two methods in \secref{sec:hybrid}.
+
+This document explains the path sum step by step:
+\begin{itemize}
+\item \secref{sec:notation} sets up the notation.
+\item \secref{sec:circuit} introduces a small two-qubit circuit, which we use
+  throughout.
+\item \secref{sec:schroedinger} simulates it with state vectors, the way qcc
+  does.
+\item \secref{sec:feynman} simulates the same circuit with paths and writes
+  out every term of the sum.
+\item \secref{sec:same-sum} shows that both methods compute the same sum, in
+  a different order.
+\item \secref{sec:splitting} explains which gates create new paths, and why
+  a circuit on 100 qubits can be easy for the path sum.
+\item \secref{sec:code} walks through the code in \PY{src/feynman.py}.
+\item \secref{sec:perf} measures both methods.
+\item \secref{sec:toffoli} shows how qcc's Toffoli gate creates paths that
+  cancel each other.
+\item \secref{sec:beyond} sketches the refined methods that real simulators
+  use.
+\end{itemize}
+
+%=================================================================
+\section{Notation}
+\label{sec:notation}
+
+\subsection{Basis states and amplitudes}
+
+Two qubits have four basis states. As in qcc, we write a basis state as a
+bit string $\ket{q_0 q_1}$ with qubit~0 on the left. Read as a binary
+number, the bit string is the position of its amplitude in the state vector.
+Qubit~0 is therefore the most significant bit:
+\[
+\ket{00} = \bmat 1 \\ 0 \\ 0 \\ 0 \emat, \qquad
+\ket{01} = \bmat 0 \\ 1 \\ 0 \\ 0 \emat, \qquad
+\ket{10} = \bmat 0 \\ 0 \\ 1 \\ 0 \emat, \qquad
+\ket{11} = \bmat 0 \\ 0 \\ 0 \\ 1 \emat.
+\]
+For example, $\ket{10}$ means that qubit~0 is $\one$ and qubit~1 is
+$\zero$. Its index is $2 \cdot 1 + 1 \cdot 0 = 2$, and the tensor product
+indeed puts the 1 at position~2 (counting from 0):
+\[
+\one \otimes \zero = \bmat 0 \\ 1 \emat \otimes \bmat 1 \\ 0 \emat
+= \bmat 0 \cdot 1 \\ 0 \cdot 0 \\ 1 \cdot 1 \\ 1 \cdot 0 \emat
+= \bmat 0 \\ 0 \\ 1 \\ 0 \emat = \ket{10}.
+\]
+A general two-qubit state is a sum of the four basis states, weighted with
+complex amplitudes:
+\[
+\ket{\psi} = \psi_{00} \ket{00} + \psi_{01} \ket{01}
+           + \psi_{10} \ket{10} + \psi_{11} \ket{11}
+= \bmat \psi_{00} \\ \psi_{01} \\ \psi_{10} \\ \psi_{11} \emat.
+\]
+Measuring both qubits gives the bit string $z$ with probability
+$|\psi_z|^2$.
+
+\subsection{Matrix elements}
+\label{sec:matrix-elements}
+
+For a gate $G$ and two basis states $\ket{a}$ and $\ket{b}$, we write
+\[
+\mel{a}{G}{b} = G_{ab}
+\]
+for the entry in row $a$ and column $b$ of $G$. To see why, note that
+$G\ket{b}$ is column $b$ of $G$, and the inner product with $\bra{a}$ picks
+entry $a$ of that column. For the Hadamard gate,
+\[
+H \zero = \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ 1 & -1 \emat \bmat 1 \\ 0 \emat
+= \frac{1}{\sqrt{2}} \bmat 1 \\ 1 \emat,
+\]
+and therefore
+\[
+\mel{1}{H}{0} = \bmat 0 & 1 \emat \frac{1}{\sqrt{2}} \bmat 1 \\ 1 \emat
+= \frac{1}{\sqrt{2}}.
+\]
+We read $\mel{a}{G}{b}$ as the amplitude for going \emph{from} $\ket{b}$
+\emph{to} $\ket{a}$ when $G$ is applied. The column is the input, the row is
+the output. This idea is all the path sum needs.
+
+\subsection{The gates}
+
+Our example uses three single-qubit gates. In qcc, they are made by the
+functions \PY{ops.Hadamard}, \PY{ops.Tgate}, and \PY{ops.PauliX}:
+\[
+H = \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ 1 & -1 \emat, \qquad
+T = \bmat 1 & 0 \\ 0 & \omega \emat, \qquad
+X = \bmat 0 & 1 \\ 1 & 0 \emat.
+\]
+Here, $\omega$ is shorthand for the phase of the $T$ gate:
+\[
+\omega = e^{\iu\pi/4} = \cos\frac{\pi}{4} + \iu \sin\frac{\pi}{4}
+= \frac{1 + \iu}{\sqrt{2}} \approx 0.7071 + 0.7071\,\iu.
+\]
+We will use three facts about $\omega$: its magnitude is $|\omega| = 1$; its
+complex conjugate is $\overline{\omega} = e^{-\iu\pi/4}$, so that
+$\omega\,\overline{\omega} = 1$; and its real part is
+$\re(\omega) = \frac{1}{\sqrt{2}}$.
+
+\subsection{Gates on two qubits}
+
+A single-qubit gate $G$ that acts on qubit~0 of a two-qubit system is the
+$4 \times 4$ matrix $G \otimes I$. On qubit~1, it is $I \otimes G$. The
+tensor product of two $2 \times 2$ matrices replaces every entry $a_{ij}$ of
+the left matrix with the block $a_{ij} B$:
+\[
+A \otimes B = \bmat a_{00} B & a_{01} B \\ a_{10} B & a_{11} B \emat.
+\]
+For the Hadamard gate on qubit~0, this gives
+\[
+H \otimes I = \frac{1}{\sqrt{2}} \bmatr 1 \cdot I & 1 \cdot I \\
+                                        1 \cdot I & -1 \cdot I \emat
+= \frac{1}{\sqrt{2}} \bmatr 1 & 0 & 1 & 0 \\
+                            0 & 1 & 0 & 1 \\
+                            1 & 0 & -1 & 0 \\
+                            0 & 1 & 0 & -1 \emat,
+\]
+and for the Hadamard gate on qubit~1
+\[
+I \otimes H = \bmat 1 \cdot H & 0 \cdot H \\ 0 \cdot H & 1 \cdot H \emat
+= \frac{1}{\sqrt{2}} \bmatr 1 & 1 & 0 & 0 \\
+                            1 & -1 & 0 & 0 \\
+                            0 & 0 & 1 & 1 \\
+                            0 & 0 & 1 & -1 \emat.
+\]
+The $T$ gate on qubit~0 is diagonal:
+\[
+T \otimes I = \bmat 1 \cdot I & 0 \cdot I \\ 0 \cdot I & \omega \cdot I \emat
+= \bmat 1 & 0 & 0 & 0 \\
+        0 & 1 & 0 & 0 \\
+        0 & 0 & \omega & 0 \\
+        0 & 0 & 0 & \omega \emat.
+\]
+The controlled $X$ gate (\CNOT) with control qubit~0 and target qubit~1
+does nothing if qubit~0 is $\zero$, and it applies $X$ to qubit~1 if
+qubit~0 is $\one$. With the projectors
+$\kouters{0} = \bmat 1 & 0 \\ 0 & 0 \emat$ and
+$\kouters{1} = \bmat 0 & 0 \\ 0 & 1 \emat$, we can write this as a sum:
+\begin{align*}
+\CNOT &= \kouters{0} \otimes I + \kouters{1} \otimes X \\
+&= \bmat 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \emat
++ \bmat 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \emat
+= \bmat 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \emat.
+\end{align*}
+
+Two rules about tensor products will be useful. First, a matrix element of
+a tensor product is the product of the matrix elements of its factors, one
+per qubit:
+\begin{equation}
+\label{eq:tensor-element}
+\mel{a_0 a_1}{A \otimes B}{b_0 b_1} = A_{a_0 b_0} \, B_{a_1 b_1}.
+\end{equation}
+For example, $\mel{10}{H \otimes I}{00} = H_{10}\, I_{00}
+= \frac{1}{\sqrt{2}} \cdot 1 = \frac{1}{\sqrt{2}}$, while
+$\mel{11}{H \otimes I}{00} = H_{10}\, I_{10} = \frac{1}{\sqrt{2}} \cdot 0
+= 0$. Compare both values with rows 10 and 11 of column 00 in the matrix
+$H \otimes I$ above. Second, products of tensor products can be multiplied
+factor by factor:
+\begin{equation}
+\label{eq:mixed-product}
+(A \otimes B)(C \otimes D) = (AC) \otimes (BD).
+\end{equation}
+
+%=================================================================
+\section{The Example Circuit}
+\label{sec:circuit}
+
+We use this circuit on two qubits, which both start in $\zero$:
+\begin{qcc}
+\lstick{$q_0 = \zero$} \slice{$\psi_0$} & \gate{H} \slice{$\psi_1$} & \gate{T} \slice{$\psi_2$} & \gate{H} \slice{$\psi_3$} & \qw & \ctrl{1} \slice{$\psi_4$} & \qw & \qw \\
+\lstick{$q_1 = \zero$} & \qw & \qw & \qw & \qw & \targ{} & \qw & \qw
+\end{qcc}
+The dashed lines mark the states $\ket{\psi_0}$ to $\ket{\psi_4}$ before
+and after each gate. The circuit has four gates. As $4 \times 4$ matrices,
+they are:
+\begin{align*}
+G_1 = G_3 = H \otimes I &= \frac{1}{\sqrt{2}} \bmatr 1 & 0 & 1 & 0 \\
+                                                     0 & 1 & 0 & 1 \\
+                                                     1 & 0 & -1 & 0 \\
+                                                     0 & 1 & 0 & -1 \emat, &
+G_2 = T \otimes I &= \bmat 1 & 0 & 0 & 0 \\
+                           0 & 1 & 0 & 0 \\
+                           0 & 0 & \omega & 0 \\
+                           0 & 0 & 0 & \omega \emat, \\[6pt]
+G_4 = \CNOT &= \bmat 1 & 0 & 0 & 0 \\
+                     0 & 1 & 0 & 0 \\
+                     0 & 0 & 0 & 1 \\
+                     0 & 0 & 1 & 0 \emat.
+\end{align*}
+The whole circuit is the matrix product
+\[
+U = G_4\, G_3\, G_2\, G_1.
+\]
+Note the order. $G_1$ acts first, so it stands on the right, next to the
+state that it acts on.
+
+To read matrix elements quickly, it helps to label the rows and columns with
+the basis states. The entry in row $a$ and column $b$ is $\mel{a}{G}{b}$, the
+amplitude for going from $\ket{b}$ to $\ket{a}$:
+\[
+\sqrt{2}\, G_1 =
+\begin{pNiceMatrix}[first-row, first-col, r,
+                    code-for-first-row = \scriptstyle,
+                    code-for-first-col = \scriptstyle]
+     & 00 & 01 & 10 & 11 \\
+  00 & 1 & 0 & 1 & 0 \\
+  01 & 0 & 1 & 0 & 1 \\
+  10 & 1 & 0 & -1 & 0 \\
+  11 & 0 & 1 & 0 & -1
+\end{pNiceMatrix}
+\]
+The labels above the matrix name the columns, which are the input states,
+and the labels on the left name the rows, which are the output states. To
+keep the entries simple, the matrix shows $\sqrt{2}\, G_1$, that is, $G_1$
+without its factor $\frac{1}{\sqrt{2}}$. Reading column 00 from top to
+bottom, $G_1$ takes $\ket{00}$ to $\ket{00}$ with amplitude
+$\frac{1}{\sqrt{2}}$, to $\ket{10}$ with amplitude $\frac{1}{\sqrt{2}}$, and
+to no other basis state.
+
+The function \PY{example_paths()} in \PY{src/feynman.py} builds this
+circuit in qcc:
+\begin{pycode}
+  qc = circuit.qc('paths', eager=False)
+  qc.reg(2)
+  qc.h(0)
+  qc.t(0)
+  qc.h(0)
+  qc.cx(0, 1)
+\end{pycode}
+The argument \PY{eager=False} tells qcc to record the gates without applying
+them yet. The recorded list of gates, the intermediate representation (IR),
+is what the path sum works on. A later call to \PY{qc.run()} applies the
+gates to the state vector, which we use to check the results.
+
+%=================================================================
+\section{Method 1: The State Vector}
+\label{sec:schroedinger}
+
+\subsection{Step by step}
+
+We start in $\ket{\psi_0} = \ket{00}$ and apply one gate after the other.
+Multiplying a matrix with $\ket{00} = (1, 0, 0, 0)^T$ picks the first
+column of the matrix, column 00:
+\[
+\ket{\psi_1} = G_1 \ket{\psi_0}
+= \frac{1}{\sqrt{2}} \bmatr 1 & 0 & 1 & 0 \\
+                            0 & 1 & 0 & 1 \\
+                            1 & 0 & -1 & 0 \\
+                            0 & 1 & 0 & -1 \emat
+  \bmat 1 \\ 0 \\ 0 \\ 0 \emat
+= \frac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 1 \\ 0 \emat
+= \frac{1}{\sqrt{2}} \bigl( \ket{00} + \ket{10} \bigr).
+\]
+The $T$ gate multiplies the amplitudes of $\ket{10}$ and $\ket{11}$ by
+$\omega$:
+\[
+\ket{\psi_2} = G_2 \ket{\psi_1}
+= \bmat 1 & 0 & 0 & 0 \\
+        0 & 1 & 0 & 0 \\
+        0 & 0 & \omega & 0 \\
+        0 & 0 & 0 & \omega \emat
+  \frac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 1 \\ 0 \emat
+= \frac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ \omega \\ 0 \emat
+= \frac{1}{\sqrt{2}} \bigl( \ket{00} + \omega \ket{10} \bigr).
+\]
+The second Hadamard gate is the interesting step. We compute each row of the
+matrix-vector product separately:
+\begin{align*}
+\ket{\psi_3} = G_3 \ket{\psi_2}
+&= \frac{1}{\sqrt{2}} \bmatr 1 & 0 & 1 & 0 \\
+                             0 & 1 & 0 & 1 \\
+                             1 & 0 & -1 & 0 \\
+                             0 & 1 & 0 & -1 \emat
+   \frac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ \omega \\ 0 \emat \\[4pt]
+&= \frac{1}{2} \bmat 1 \cdot 1 + 0 \cdot 0 + 1 \cdot \omega + 0 \cdot 0 \\
+                     0 \cdot 1 + 1 \cdot 0 + 0 \cdot \omega + 1 \cdot 0 \\
+                     1 \cdot 1 + 0 \cdot 0 - 1 \cdot \omega + 0 \cdot 0 \\
+                     0 \cdot 1 + 1 \cdot 0 + 0 \cdot \omega - 1 \cdot 0 \emat
+ = \frac{1}{2} \bmat 1 + \omega \\ 0 \\ 1 - \omega \\ 0 \emat.
+\end{align*}
+Finally, the \CNOT\ gate swaps the amplitudes of $\ket{10}$ and $\ket{11}$:
+\[
+\ket{\psi_4} = G_4 \ket{\psi_3}
+= \bmat 1 & 0 & 0 & 0 \\
+        0 & 1 & 0 & 0 \\
+        0 & 0 & 0 & 1 \\
+        0 & 0 & 1 & 0 \emat
+  \frac{1}{2} \bmat 1 + \omega \\ 0 \\ 1 - \omega \\ 0 \emat
+= \frac{1}{2} \bmat 1 + \omega \\ 0 \\ 0 \\ 1 - \omega \emat.
+\]
+The final state is
+\begin{equation}
+\label{eq:final-state}
+\ket{\psi_4} = \frac{1 + \omega}{2} \ket{00} + \frac{1 - \omega}{2} \ket{11}.
+\end{equation}
+With $\omega \approx 0.7071 + 0.7071\,\iu$, the two amplitudes are
+\begin{align*}
+\frac{1 + \omega}{2} &\approx \frac{1.7071 + 0.7071\,\iu}{2}
+  = 0.8536 + 0.3536\,\iu, \\
+\frac{1 - \omega}{2} &\approx \frac{0.2929 - 0.7071\,\iu}{2}
+  = 0.1464 - 0.3536\,\iu.
+\end{align*}
+For the probabilities, we multiply each amplitude with its complex
+conjugate. Using $\omega\,\overline{\omega} = 1$ and
+$\omega + \overline{\omega} = 2 \re(\omega) = \sqrt{2}$:
+\begin{align*}
+|1 + \omega|^2 &= (1 + \omega)(1 + \overline{\omega})
+  = 1 + \omega + \overline{\omega} + \omega\,\overline{\omega}
+  = 2 + \sqrt{2}, \\
+|1 - \omega|^2 &= (1 - \omega)(1 - \overline{\omega})
+  = 1 - \omega - \overline{\omega} + \omega\,\overline{\omega}
+  = 2 - \sqrt{2}.
+\end{align*}
+Dividing by $|2|^2 = 4$ gives
+\begin{gather*}
+P(00) = \frac{2 + \sqrt{2}}{4} \approx 0.8536, \qquad
+P(11) = \frac{2 - \sqrt{2}}{4} \approx 0.1464, \\[4pt]
+P(00) + P(11) = \frac{4}{4} = 1.
+\end{gather*}
+Measuring the two qubits gives $00$ with a probability of about 85\% and
+$11$ with about 15\%. The outcomes $01$ and $10$ never occur.\footnote{%
+Here, the probability $P(00) \approx 0.8536$ equals the real part of the
+amplitude, $0.8536$. This is not a general rule. It holds here because the
+amplitude has the form $(1 + \omega)/2$ with $|\omega| = 1$:
+$|1 + \omega|^2 / 4 = (2 + 2 \re \omega) / 4 = \re\bigl((1 + \omega)/2\bigr)$.}
+
+\subsection{The whole circuit as one matrix}
+
+We can also multiply the four gates into one matrix $U$. By the rule in
+\equref{eq:mixed-product}, the three gates on qubit~0 combine into a single
+gate on qubit~0:
+\[
+G_3\, G_2\, G_1 = (H \otimes I)(T \otimes I)(H \otimes I)
+= (H T H) \otimes (I\, I\, I) = (H T H) \otimes I.
+\]
+We compute $HTH$ from right to left, first $T H$:
+\begin{align*}
+T H &= \bmat 1 & 0 \\ 0 & \omega \emat
+       \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ 1 & -1 \emat
+     = \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ \omega & -\omega \emat, \\[4pt]
+H T H &= \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ 1 & -1 \emat
+         \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ \omega & -\omega \emat
+       = \frac{1}{2} \bmat 1 + \omega & 1 - \omega \\
+                           1 - \omega & 1 + \omega \emat.
+\end{align*}
+The tensor product with $I$ spreads this over the $4 \times 4$ matrix:
+\[
+(H T H) \otimes I = \frac{1}{2}
+\bmat 1 + \omega & 0 & 1 - \omega & 0 \\
+      0 & 1 + \omega & 0 & 1 - \omega \\
+      1 - \omega & 0 & 1 + \omega & 0 \\
+      0 & 1 - \omega & 0 & 1 + \omega \emat.
+\]
+Multiplying from the left with the \CNOT\ matrix swaps rows 10 and 11. We
+label rows and columns again, and show $2U$ to keep the factor
+$\frac{1}{2}$ out of the way:
+\[
+2U = 2 G_4 \bigl( (H T H) \otimes I \bigr) =
+\begin{pNiceMatrix}[first-row, first-col,
+                    code-for-first-row = \scriptstyle,
+                    code-for-first-col = \scriptstyle]
+     & 00 & 01 & 10 & 11 \\
+  00 & 1 + \omega & 0 & 1 - \omega & 0 \\
+  01 & 0 & 1 + \omega & 0 & 1 - \omega \\
+  10 & 0 & 1 - \omega & 0 & 1 + \omega \\
+  11 & 1 - \omega & 0 & 1 + \omega & 0
+\end{pNiceMatrix}.
+\]
+Column 00 of $U$ is the final state $\ket{\psi_4}$ from
+\equref{eq:final-state}. In general, the entry $U_{yx} = \mel{y}{U}{x}$ is
+the amplitude of ending in $\ket{y}$ when the circuit starts in $\ket{x}$.
+The state vector method computes the whole column for the start state
+$\ket{x}$ at once. The path sum, as we will see, computes one entry of this
+column at a time. Nobody multiplies gates into $U$ for large circuits,
+because $U$ has $2^n \times 2^n$ entries. Here, it only serves to show what
+both methods compute.
+
+\subsection{How qcc applies a gate}
+\label{sec:butterfly}
+
+To apply a gate, qcc's circuits do not build these $4 \times 4$ matrices. A
+single-qubit gate on qubit $q$ only mixes pairs of amplitudes whose indices
+differ in the bit of qubit $q$. For a gate on qubit~0 of two qubits, the
+pairs are $(\ket{00}, \ket{10})$ and $(\ket{01}, \ket{11})$. The book
+derives this in its section on fast gate application. This is the Python
+version in \PY{src/lib/state.py}:
+\begin{pycode}
+  def apply1(self, gate: np.ndarray, index: int) -> None:
+    """Apply single-qubit gate to this state."""
+
+    # To maintain qubit ordering in this infrastructure,
+    # index needs to be reversed.
+    index = self.nbits - index - 1
+    if index < 0:
+      print('***Error***: Negative qubit index in apply1().')
+      print('             Perhaps using wrongly shaped state?\n')
+      sys.exit(1)
+    pow_2_index = 1 << index
+    g00 = gate[0, 0]
+    g01 = gate[0, 1]
+    g10 = gate[1, 0]
+    g11 = gate[1, 1]
+    for g in range(0, 1 << self.nbits, 1 << (index + 1)):
+      for i in range(g, g + pow_2_index):
+        t1 = g00 * self[i] + g01 * self[i + pow_2_index]
+        t2 = g10 * self[i] + g11 * self[i + pow_2_index]
+        self[i] = t1
+        self[i + pow_2_index] = t2
+\end{pycode}
+Let us trace the step from $\ket{\psi_2}$ to $\ket{\psi_3}$, the second
+Hadamard gate on qubit~0. With \PY{self.nbits} $= 2$, the code computes
+\PY{index} $= 2 - 0 - 1 = 1$ and \PY{pow_2_index} $= 2$. The outer loop runs
+over \PY{range(0, 4, 4)}, so only \PY{g = 0}. The inner loop runs over
+\PY{i = 0} and \PY{i = 1}:
+\begin{itemize}
+\item \PY{i = 0} pairs $\psi_{00}$ (index 0) with $\psi_{10}$ (index 2):
+\begin{align*}
+t_1 &= g_{00}\, \psi_{00} + g_{01}\, \psi_{10}
+  = \frac{1}{\sqrt{2}} \cdot \frac{1}{\sqrt{2}}
+  + \frac{1}{\sqrt{2}} \cdot \frac{\omega}{\sqrt{2}}
+  = \frac{1 + \omega}{2}, \\
+t_2 &= g_{10}\, \psi_{00} + g_{11}\, \psi_{10}
+  = \frac{1}{\sqrt{2}} \cdot \frac{1}{\sqrt{2}}
+  - \frac{1}{\sqrt{2}} \cdot \frac{\omega}{\sqrt{2}}
+  = \frac{1 - \omega}{2}.
+\end{align*}
+\item \PY{i = 1} pairs $\psi_{01}$ (index 1) with $\psi_{11}$ (index 3). Both
+  are 0, so both results are 0.
+\end{itemize}
+The new values $\psi_{00} = \frac{1+\omega}{2}$ and
+$\psi_{10} = \frac{1-\omega}{2}$ are the same as in the matrix computation.
+Each such pair is called a \emph{butterfly}, after the shape of its data
+flow diagram. A gate visits all $2^n$ amplitudes in $2^{n-1}$ butterflies.
+The compiled library \PY{libxgates}, built from \PY{src/lib/xgates.cc},
+computes the same butterflies in \CC, with the two loops merged into one.
+Either way, the memory is the state vector itself, $2^n$ amplitudes, and the
+work per gate grows with $2^n$.
+
+%=================================================================
+\section{Method 2: The Path Sum}
+\label{sec:feynman}
+
+\subsection{Where the sum comes from}
+\label{sec:where-sum}
+
+The path sum computes a single amplitude $\mel{y}{U}{x}$, which is one entry
+of the matrix $U = G_4\, G_3\, G_2\, G_1$, without ever storing a state
+vector. Its sum comes straight from the rule for multiplying matrices.
+
+\paragraph{Multiplying two matrices.}
+The entry in row $y$ and column $x$ of a product $AB$ is row $y$ of $A$
+times column $x$ of $B$. For $4 \times 4$ matrices, whose rows and columns
+we label with the basis states, this is a sum of four products:
+\[
+(AB)_{y,\,x} = A_{y,\,00}\, B_{00,\,x} + A_{y,\,01}\, B_{01,\,x}
+  + A_{y,\,10}\, B_{10,\,x} + A_{y,\,11}\, B_{11,\,x}
+  = \sum_{z} A_{y,\,z}\, B_{z,\,x}.
+\]
+The short form $\sum_z$ on the right is a \emph{sum over the basis
+states}. The letter $z$ takes the values $00$, $01$, $10$, and $11$ in
+turn. For each of them, we write down the term $A_{y,\,z}\, B_{z,\,x}$, and
+then we add up the four terms. So $z$ is a counter, like the loop variable
+in \PY{for z in range(4)}, that runs over the four basis states. In the
+matrix product, $z$ is the index in the middle: the column of $A$ and the
+row of $B$.
+
+\paragraph{An example.}
+Let us compute the entry in row $10$ and column $00$ of $G_2\, G_1$, which
+is first $H$ and then $T$ on qubit~0. Row $10$ of $G_2 = T \otimes I$ is
+$(0, 0, \omega, 0)$, and column $00$ of $G_1 = H \otimes I$ is
+$\frac{1}{\sqrt{2}}(1, 0, 1, 0)^T$. The four terms of the sum are:
+\begin{align*}
+(G_2\, G_1)_{10,\,00}
+&= \sum_{z} (G_2)_{10,\,z}\, (G_1)_{z,\,00} \\
+&= \underbrace{(G_2)_{10,\,00}\, (G_1)_{00,\,00}}_{z = 00}
+ + \underbrace{(G_2)_{10,\,01}\, (G_1)_{01,\,00}}_{z = 01} \\
+&\quad + \underbrace{(G_2)_{10,\,10}\, (G_1)_{10,\,00}}_{z = 10}
+ + \underbrace{(G_2)_{10,\,11}\, (G_1)_{11,\,00}}_{z = 11} \\
+&= 0 \cdot \frac{1}{\sqrt{2}} \;+\; 0 \cdot 0
+ \;+\; \omega \cdot \frac{1}{\sqrt{2}} \;+\; 0 \cdot 0
+ = \frac{\omega}{\sqrt{2}}.
+\end{align*}
+This is the amplitude of $\ket{10}$ in $\ket{\psi_2} = G_2\, G_1 \ket{00}$,
+which we computed in \secref{sec:schroedinger}.
+
+Each term of the sum has a meaning. The factor
+$(G_1)_{z,\,00} = \mel{z}{G_1}{00}$ is the amplitude for the first gate to
+take $\ket{00}$ to $\ket{z}$. The factor
+$(G_2)_{10,\,z} = \mel{10}{G_2}{z}$ is the amplitude for the second gate to
+take $\ket{z}$ on to $\ket{10}$. So each term stands for one way to get from
+$\ket{00}$ to $\ket{10}$ in two steps, through the basis state $\ket{z}$ in
+between. Here, only the way through $z = 10$ has a nonzero amplitude: $H$
+takes qubit~0 from 0 to 1, and $T$ leaves it there.
+
+\paragraph{More matrices.}
+A product of three matrices is a product of two:
+$G_3\, G_2\, G_1 = G_3\, (G_2\, G_1)$. The rule gives
+\[
+(G_3\, G_2\, G_1)_{y,\,x} = \sum_{z_2} (G_3)_{y,\,z_2}\,
+  (G_2\, G_1)_{z_2,\,x}.
+\]
+For example, for $y = x = 00$, the entries $(G_2\, G_1)_{z_2,\,00}$ are
+column $00$ of $G_2\, G_1$, which is $\ket{\psi_2} =
+\frac{1}{\sqrt{2}}(1, 0, \omega, 0)^T$, and row $00$ of $G_3 = H \otimes I$
+is $\frac{1}{\sqrt{2}}(1, 0, 1, 0)$:
+\[
+(G_3\, G_2\, G_1)_{00,\,00}
+= \frac{1}{\sqrt{2}} \cdot \frac{1}{\sqrt{2}} \;+\; 0 \cdot 0
+  \;+\; \frac{1}{\sqrt{2}} \cdot \frac{\omega}{\sqrt{2}} \;+\; 0 \cdot 0
+= \frac{1 + \omega}{2},
+\]
+the amplitude of $\ket{00}$ in $\ket{\psi_3}$. If we also write out
+$(G_2\, G_1)_{z_2,\,x}$ with the rule, we get two sums, one inside the
+other:
+\begin{align*}
+(G_3\, G_2\, G_1)_{y,\,x}
+&= \sum_{z_2} (G_3)_{y,\,z_2} \sum_{z_1} (G_2)_{z_2,\,z_1}\,
+   (G_1)_{z_1,\,x} \\
+&= \sum_{z_2} \sum_{z_1} (G_3)_{y,\,z_2}\, (G_2)_{z_2,\,z_1}\,
+   (G_1)_{z_1,\,x}.
+\end{align*}
+Now there are two counters: $z_1$ is the basis state after the first gate,
+and $z_2$ is the basis state after the second gate. Each pair of values
+$(z_1, z_2)$ is one way through the three gates. For our four gates, there
+are three counters, one between each pair of neighboring gates:
+\[
+\mel{y}{U}{x} = (G_4\, G_3\, G_2\, G_1)_{y,\,x}
+= \sum_{z_3} \sum_{z_2} \sum_{z_1} (G_4)_{y,\,z_3}\, (G_3)_{z_3,\,z_2}\,
+  (G_2)_{z_2,\,z_1}\, (G_1)_{z_1,\,x}.
+\]
+With $(G_k)_{a,\,b} = \mel{a}{G_k}{b}$, the same formula reads
+\begin{equation}
+\label{eq:three-sums}
+\mel{y}{U}{x} = \sum_{z_3} \sum_{z_2} \sum_{z_1}
+   \mel{y}{G_4}{z_3} \mel{z_3}{G_3}{z_2} \mel{z_2}{G_2}{z_1}
+   \mel{z_1}{G_1}{x}.
+\end{equation}
+
+\paragraph{The same formula in Dirac notation.}
+Physics books derive \equref{eq:three-sums} in a different way, by
+\emph{inserting the identity}. It is the same rule in other notation. The
+outer product $\kouters{z}$ of a basis state with itself is a column vector
+times a row vector, a $4 \times 4$ matrix with a single 1 on the diagonal,
+in row $z$ and column $z$. For example:
+\[
+\kouters{10} = \bmat 0 \\ 0 \\ 1 \\ 0 \emat \bmat 0 & 0 & 1 & 0 \emat
+= \bmat 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 0 \emat.
+\]
+The four outer products have their 1 in different places on the diagonal,
+so together they make the identity matrix:
+\begin{align*}
+\sum_{z} \kouters{z}
+&= \kouters{00} + \kouters{01} + \kouters{10} + \kouters{11} \\
+&= \bmat 1 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \emat
+ + \bmat 0 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \emat
+ + \bmat 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 0 \emat \\
+&\quad + \bmat 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 \emat
+ = \bmat 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \emat
+ = I.
+\end{align*}
+Applied to a state, $\kouters{z}$ keeps only the part of the state along
+$\ket{z}$: $\kouters{z}\,\ket{\psi} = \ket{z}\,\braket{z}{\psi}
+= \psi_z \ket{z}$. Adding up the four parts gives the state back, which is
+another way to see that the sum is $I$. Since multiplying by $I$ changes
+nothing, we may put it between two gates and then multiply out the sum:
+\[
+\mel{y}{G_2\, G_1}{x} = \mel{y}{G_2\; I\; G_1}{x}
+= \sum_{z} \bra{y} G_2 \ket{z} \bra{z} G_1 \ket{x}
+= \sum_{z} \mel{y}{G_2}{z} \mel{z}{G_1}{x}.
+\]
+The last expression is $\sum_z (G_2)_{y,\,z}\, (G_1)_{z,\,x}$, the rule for
+multiplying two matrices. Putting $I$ between each pair of neighboring gates
+of $U = G_4\, G_3\, G_2\, G_1$ gives \equref{eq:three-sums} again.
+
+\subsection{Paths}
+
+Each factor in \equref{eq:three-sums} is a complex number, a single matrix
+element. Numbers can be multiplied in any order, so we write the factors in
+the order in which the gates run. With $z_0 = x$ and $z_4 = y$, we get
+\begin{equation}
+\label{eq:path-sum}
+\boxed{\;
+\mel{y}{U}{x} = \sum_{z_1} \sum_{z_2} \sum_{z_3}
+  \mel{z_1}{G_1}{z_0} \mel{z_2}{G_2}{z_1} \mel{z_3}{G_3}{z_2}
+  \mel{z_4}{G_4}{z_3} \;}
+\end{equation}
+A sequence of basis states $z_0 \to z_1 \to z_2 \to z_3 \to z_4$ is a
+\emph{path}, or \emph{history}. It picks one basis state after each gate.
+This does not mean that the qubits are in these basis states. After a gate,
+they are generally in a superposition, and a path is just one term of the
+sum. The product of the four matrix elements along the path is the
+\emph{weight} of the path. The amplitude $\mel{y}{U}{x}$ is the sum of the
+weights of all paths that start in $x$ and end in $y$.
+
+Each $z_k$ runs over four basis states, so the sum has
+$4 \cdot 4 \cdot 4 = 64$ terms for each final state $y$. For $n$ qubits and
+$g$ gates, the same formula has $(2^n)^{g-1}$ terms:
+\[
+\mel{y}{U}{x} = \sum_{z_1, \ldots, z_{g-1}} \;\prod_{k=1}^{g}
+  \mel{z_k}{G_k}{z_{k-1}}, \qquad z_0 = x, \; z_g = y.
+\]
+That looks hopeless, but most of the terms are zero.
+
+\subsection{Most terms are zero}
+
+A term is zero as soon as one of its factors is zero. The factor
+$\mel{z_k}{G_k}{z_{k-1}}$ is the entry in row $z_k$ and column $z_{k-1}$ of
+$G_k$. So, from the basis state $z_{k-1}$, a path can only continue to the
+rows where column $z_{k-1}$ of $G_k$ is nonzero. \tabref{tab:transitions}
+lists these rows for every column of our three different gates.
+
+\begin{table}[ht]
+\centering
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}c l l l@{}}
+\toprule
+From $z$ & $G_1 = G_3 = H \otimes I$ & $G_2 = T \otimes I$ & $G_4 = \CNOT$ \\
+\midrule
+$00$ & $00$ with $\frac{1}{\sqrt{2}}$, \quad $10$ with $\frac{1}{\sqrt{2}}$
+     & $00$ with $1$ & $00$ with $1$ \\
+$01$ & $01$ with $\frac{1}{\sqrt{2}}$, \quad $11$ with $\frac{1}{\sqrt{2}}$
+     & $01$ with $1$ & $01$ with $1$ \\
+$10$ & $00$ with $\frac{1}{\sqrt{2}}$, \quad $10$ with $-\frac{1}{\sqrt{2}}$
+     & $10$ with $\omega$ & $11$ with $1$ \\
+$11$ & $01$ with $\frac{1}{\sqrt{2}}$, \quad $11$ with $-\frac{1}{\sqrt{2}}$
+     & $11$ with $\omega$ & $10$ with $1$ \\
+\bottomrule
+\end{tabular}
+\caption{Where a path can go next. Each entry lists the nonzero entries of
+one column of the gate matrix: the next basis state and the matrix element.}
+\label{tab:transitions}
+\end{table}
+
+Now we follow the paths that start in $x = 00$:
+\begin{itemize}
+\item $G_1$: column 00 of $H \otimes I$ is
+  $\frac{1}{\sqrt{2}}(1, 0, 1, 0)^T$, so $z_1$ is $00$ or $10$. Two
+  choices.
+\item $G_2$: $T \otimes I$ is diagonal, so $z_2 = z_1$. One choice.
+\item $G_3$: from $00$ and from $10$, the Hadamard gate leads to $00$ or
+  $10$. Two choices.
+\item $G_4$: the \CNOT\ gate maps $00$ to $00$ and $10$ to $11$. One choice.
+\end{itemize}
+That leaves $2 \cdot 1 \cdot 2 \cdot 1 = 4$ paths. All other terms of the
+sum are zero. We checked this by computing all 64 terms for each of the four
+final states numerically: for $y = 00$ and for $y = 11$, exactly 2 of the 64
+terms are nonzero, and for $y = 01$ and $y = 10$, none are.
+
+\subsection{The four paths}
+
+\begin{table}[ht]
+\centering
+\small
+\renewcommand{\arraystretch}{1.5}
+\begin{tabular}{@{}c c c c c c c@{}}
+\toprule
+Path & $z_0 \to z_1 \to z_2 \to z_3 \to z_4$
+     & $G_1$ & $G_2$ & $G_3$ & $G_4$ & Weight \\
+\midrule
+A & $00 \to 00 \to 00 \to 00 \to 00$ & $\frac{1}{\sqrt{2}}$ & $1$
+  & $\frac{1}{\sqrt{2}}$ & $1$ & $\frac{1}{2}$ \\
+B & $00 \to 00 \to 00 \to 10 \to 11$ & $\frac{1}{\sqrt{2}}$ & $1$
+  & $\frac{1}{\sqrt{2}}$ & $1$ & $\frac{1}{2}$ \\
+C & $00 \to 10 \to 10 \to 00 \to 00$ & $\frac{1}{\sqrt{2}}$ & $\omega$
+  & $\frac{1}{\sqrt{2}}$ & $1$ & $\frac{\omega}{2}$ \\
+D & $00 \to 10 \to 10 \to 10 \to 11$ & $\frac{1}{\sqrt{2}}$ & $\omega$
+  & $-\frac{1}{\sqrt{2}}$ & $1$ & $-\frac{\omega}{2}$ \\
+\bottomrule
+\end{tabular}
+\caption{The four paths that start in $\ket{00}$. Column $G_k$ holds the
+matrix element $\mel{z_k}{G_k}{z_{k-1}}$ of gate $G_k$ along the path, and
+the weight of the path is the product of the four.}
+\label{tab:paths}
+\end{table}
+
+\noindent
+\tabref{tab:paths} lists the four paths with all of their factors. Written
+out, the four weights are
+\begin{align*}
+w_A &= \frac{1}{\sqrt{2}} \cdot 1 \cdot \frac{1}{\sqrt{2}} \cdot 1
+     = \frac{1}{2}, &
+w_B &= \frac{1}{\sqrt{2}} \cdot 1 \cdot \frac{1}{\sqrt{2}} \cdot 1
+     = \frac{1}{2}, \\
+w_C &= \frac{1}{\sqrt{2}} \cdot \omega \cdot \frac{1}{\sqrt{2}} \cdot 1
+     = \frac{\omega}{2}, &
+w_D &= \frac{1}{\sqrt{2}} \cdot \omega \cdot \Bigl(-\frac{1}{\sqrt{2}}\Bigr)
+       \cdot 1 = -\frac{\omega}{2}.
+\end{align*}
+Paths A and B are identical up to $z_2$. They separate at the second
+Hadamard gate, as do paths C and D. The $T$ gate never creates a new path. It
+only multiplies the weight of the paths that pass through $\ket{10}$ by
+$\omega$.
+
+\subsection{Adding up the paths}
+
+Paths A and C end in $00$. Paths B and D end in $11$. No path ends in $01$
+or $10$. So
+\begin{align*}
+\mel{00}{U}{00} &= w_A + w_C = \frac{1}{2} + \frac{\omega}{2}
+  = \frac{1 + \omega}{2} \approx 0.8536 + 0.3536\,\iu, \\
+\mel{11}{U}{00} &= w_B + w_D = \frac{1}{2} - \frac{\omega}{2}
+  = \frac{1 - \omega}{2} \approx 0.1464 - 0.3536\,\iu, \\
+\mel{01}{U}{00} &= \mel{10}{U}{00} = 0.
+\end{align*}
+These are exactly the amplitudes of the final state in
+\equref{eq:final-state}, and the entries of column 00 of $U$.
+
+We can also watch the 64 terms of $\mel{00}{U}{00}$ shrink to two. Start
+from \equref{eq:path-sum} with $z_0 = z_4 = 00$. Its last factor,
+$\mel{00}{G_4}{z_3}$, is an entry of row 00 of the \CNOT\ matrix,
+$(1, 0, 0, 0)$. It is 1 for $z_3 = 00$ and 0 otherwise, so the sum over
+$z_3$ keeps only its term for $z_3 = 00$. The factor $\mel{z_2}{G_2}{z_1}$
+is an entry of the diagonal matrix $T \otimes I$. It is 0 unless
+$z_2 = z_1$, so the sum over $z_2$ keeps only its term for $z_2 = z_1$.
+Only the sum over $z_1$ remains, with four terms:
+\begin{align*}
+\mel{00}{U}{00}
+&= \sum_{z_1} \mel{z_1}{G_1}{00} \mel{z_1}{G_2}{z_1} \mel{00}{G_3}{z_1} \\
+&= \mel{00}{G_1}{00} \mel{00}{G_2}{00} \mel{00}{G_3}{00} \\
+&\quad + \mel{01}{G_1}{00} \mel{01}{G_2}{01} \mel{00}{G_3}{01} \\
+&\quad + \mel{10}{G_1}{00} \mel{10}{G_2}{10} \mel{00}{G_3}{10} \\
+&\quad + \mel{11}{G_1}{00} \mel{11}{G_2}{11} \mel{00}{G_3}{11} \\
+&= \frac{1}{\sqrt{2}} \cdot 1 \cdot \frac{1}{\sqrt{2}}
+ + 0 \cdot 1 \cdot 0
+ + \frac{1}{\sqrt{2}} \cdot \omega \cdot \frac{1}{\sqrt{2}}
+ + 0 \cdot \omega \cdot 0 \\
+&= \frac{1}{2} + 0 + \frac{\omega}{2} + 0 = \frac{1 + \omega}{2}.
+\end{align*}
+The two nonzero terms are paths A and C.
+
+\subsection{Interference}
+
+The probability of measuring $00$ is the squared magnitude of the
+\emph{sum} of the weights of paths A and C. For two complex numbers,
+$|a + b|^2 = (a + b)(\overline{a} + \overline{b})
+= |a|^2 + |b|^2 + 2 \re(a\,\overline{b})$. So
+\begin{align*}
+P(00) = |w_A + w_C|^2
+&= |w_A|^2 + |w_C|^2 + 2 \re\bigl(w_A\, \overline{w_C}\bigr)
+ = \frac{1}{4} + \frac{1}{4}
+ + 2 \re\Bigl(\frac{1}{2} \cdot \frac{\overline{\omega}}{2}\Bigr) \\
+&= \frac{1}{2} + \frac{\sqrt{2}}{4} \approx 0.8536, \\[4pt]
+P(11) = |w_B + w_D|^2
+&= |w_B|^2 + |w_D|^2 + 2 \re\bigl(w_B\, \overline{w_D}\bigr)
+ = \frac{1}{4} + \frac{1}{4}
+ - 2 \re\Bigl(\frac{1}{2} \cdot \frac{\overline{\omega}}{2}\Bigr) \\
+&= \frac{1}{2} - \frac{\sqrt{2}}{4} \approx 0.1464,
+\end{align*}
+where we used $\re(\overline{\omega}) = \frac{1}{\sqrt{2}}$, so that
+$2 \re(\overline{\omega}/4) = \frac{1}{2\sqrt{2}} = \frac{\sqrt{2}}{4}$.
+If the paths were classical alternatives, like the routes of a ball that
+falls through a board of pegs and bounces left or right at each peg, we
+would add their probabilities, $|w|^2 = \frac{1}{4}$ each, and get
+$\frac{1}{2}$ for both outcomes. Quantum mechanics adds the
+complex weights first and squares afterwards. The extra term
+$\pm\frac{\sqrt{2}}{4} \approx \pm 0.354$ is the \emph{interference} between
+two paths. For $00$, the paths reinforce each other (constructive
+interference). For $11$, they partly cancel (destructive interference).
+
+Without the $T$ gate, $\omega$ would be replaced by 1. The weights would be
+$\frac{1}{2}$, $\frac{1}{2}$, $\frac{1}{2}$, and $-\frac{1}{2}$, and we would
+get $\mel{00}{U}{00} = \frac{1}{2} + \frac{1}{2} = 1$ and
+$\mel{11}{U}{00} = \frac{1}{2} - \frac{1}{2} = 0$. The two paths to $11$
+cancel completely. This is the path-sum view of $H H = I$: two Hadamard
+gates in a row undo each other, because the paths that would flip the qubit
+cancel out.
+
+\subsection{A picture of all paths}
+
+\figref{fig:trellis} draws every basis state after every gate as a box. An
+arrow from a box to a box in the next column stands for a nonzero matrix
+element, and the arrow's label is that matrix element. Every path through
+the picture from left to right is one term of the sum, and the labels on its
+arrows are the factors of its weight. The gray boxes cannot be reached from
+$\ket{00}$, and the picture leaves out the arrows that start in them.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=2.55cm, y=1.2cm,
+    st/.style={draw, rounded corners=2pt, minimum width=9mm,
+               minimum height=6mm, inner sep=1pt, font=\small,
+               fill=white},
+    off/.style={st, draw=black!20, text=black!30},
+    ed/.style={-{Stealth[length=1.8mm]}, semithick},
+    lab/.style={font=\scriptsize, fill=white, inner sep=0.8pt}]
+  \foreach \t/\title in {0/{$z_0$}, 1/{$z_1$}, 2/{$z_2$}, 3/{$z_3$},
+                         4/{$z_4$}}
+    \node[font=\small] at (\t, 0.8) {\title};
+  \foreach \t/\g in {0.5/{$G_1 = H \otimes I$}, 1.5/{$G_2 = T \otimes I$},
+                     2.5/{$G_3 = H \otimes I$}, 3.5/{$G_4 = \CNOT$}}
+    \node[font=\footnotesize] at (\t, 1.35) {\g};
+  \foreach \t in {0,...,4}
+    \foreach \z/\y in {00/0, 01/-1, 10/-2, 11/-3}
+      \node[off] (n\t\z) at (\t, \y) {$\z$};
+  \foreach \t/\z/\y in {0/00/0, 1/00/0, 1/10/-2, 2/00/0, 2/10/-2,
+                        3/00/0, 3/10/-2, 4/00/0, 4/11/-3}
+    \node[st] at (\t, \y) {$\z$};
+  \draw[ed] (n000) -- node[lab, above] {$\frac{1}{\sqrt{2}}$} (n100);
+  \draw[ed] (n000) -- node[lab, pos=0.4, below left=0pt] {$\frac{1}{\sqrt{2}}$} (n110);
+  \draw[ed] (n100) -- node[lab, above] {$1$} (n200);
+  \draw[ed] (n110) -- node[lab, above] {$\omega$} (n210);
+  \draw[ed] (n200) -- node[lab, above] {$\frac{1}{\sqrt{2}}$} (n300);
+  \draw[ed] (n200) -- node[lab, pos=0.22] {$\frac{1}{\sqrt{2}}$} (n310);
+  \draw[ed] (n210) -- node[lab, pos=0.22] {$\frac{1}{\sqrt{2}}$} (n300);
+  \draw[ed] (n210) -- node[lab, below=2pt] {$-\frac{1}{\sqrt{2}}$} (n310);
+  \draw[ed] (n300) -- node[lab, above] {$1$} (n400);
+  \draw[ed] (n310) -- node[lab, pos=0.5, below left=0pt] {$1$} (n411);
+\end{tikzpicture}
+\caption{All paths that start in $\ket{00}$. The columns are the basis
+states $z_0$ to $z_4$ before and after each gate, the arrows are the nonzero
+matrix elements. Each of the four ways from left to right is one path of
+\tabref{tab:paths}.}
+\label{fig:trellis}
+\end{figure}
+
+%=================================================================
+\section{Both Methods Compute the Same Sum}
+\label{sec:same-sum}
+
+The state vector method and the path sum look very different, but they
+compute the same sum. To see this, look at one step of the state vector
+method. The new amplitude of a basis state $z$ is row $z$ of the matrix
+times the old vector:
+\begin{equation}
+\label{eq:schroedinger-step}
+\psi^{(k)}_{z} = \sum_{z'} \mel{z}{G_k}{z'}\; \psi^{(k-1)}_{z'},
+\end{equation}
+where $\psi^{(k)}_z$ is the amplitude of $\ket{z}$ in $\ket{\psi_k}$. In the
+picture of \figref{fig:trellis}, this rule reads: to get the value of a box,
+take every arrow that points into it, multiply the arrow's label with the
+value of the box where the arrow starts, and add up these products. Applying
+this rule column by column, starting with the value 1 in box $00$ on the
+left, gives the values in \figref{fig:trellis-values}.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=2.4cm, y=1.2cm,
+    st/.style={draw, rounded corners=2pt, minimum width=12mm,
+               minimum height=7mm, inner sep=1pt, font=\small,
+               fill=white},
+    off/.style={st, draw=black!20, text=black!30},
+    ed/.style={-{Stealth[length=1.8mm]}, semithick, black!50}]
+  \foreach \t in {0,...,4}
+    \node[font=\small] at (\t, 0.85) {$\ket{\psi_\t}$};
+  \foreach \z/\y in {00/0, 01/-1, 10/-2, 11/-3}
+    \node[font=\small] at (-0.5, \y) {$\ket{\z}$};
+  \foreach \t in {0,...,4}
+    \foreach \z/\y in {00/0, 01/-1, 10/-2, 11/-3}
+      \node[off] (n\t\z) at (\t, \y) {$0$};
+  \node[st] at (0, 0) {$1$};
+  \node[st] at (1, 0) {$\frac{1}{\sqrt{2}}$};
+  \node[st] at (1, -2) {$\frac{1}{\sqrt{2}}$};
+  \node[st] at (2, 0) {$\frac{1}{\sqrt{2}}$};
+  \node[st] at (2, -2) {$\frac{\omega}{\sqrt{2}}$};
+  \node[st] at (3, 0) {$\frac{1 + \omega}{2}$};
+  \node[st] at (3, -2) {$\frac{1 - \omega}{2}$};
+  \node[st] at (4, 0) {$\frac{1 + \omega}{2}$};
+  \node[st] at (4, -3) {$\frac{1 - \omega}{2}$};
+  \draw[ed] (n000) -- (n100);
+  \draw[ed] (n000) -- (n110);
+  \draw[ed] (n100) -- (n200);
+  \draw[ed] (n110) -- (n210);
+  \draw[ed] (n200) -- (n300);
+  \draw[ed] (n200) -- (n310);
+  \draw[ed] (n210) -- (n300);
+  \draw[ed] (n210) -- (n310);
+  \draw[ed] (n300) -- (n400);
+  \draw[ed] (n310) -- (n411);
+\end{tikzpicture}
+\caption{The same picture as \figref{fig:trellis}, with the amplitudes of the
+state vectors $\ket{\psi_0}$ to $\ket{\psi_4}$ in the boxes. Each value is
+the sum, over the arrows into the box, of arrow label times starting value.}
+\label{fig:trellis-values}
+\end{figure}
+
+For example, two arrows point into box $00$ of $\ket{\psi_3}$, both with
+label $\frac{1}{\sqrt{2}}$. One starts in box $00$ of $\ket{\psi_2}$, which
+holds $\frac{1}{\sqrt{2}}$, and one starts in box $10$, which holds
+$\frac{\omega}{\sqrt{2}}$. So
+\[
+\psi^{(3)}_{00} = \frac{1}{\sqrt{2}} \cdot \frac{1}{\sqrt{2}}
+  + \frac{1}{\sqrt{2}} \cdot \frac{\omega}{\sqrt{2}}
+  = \frac{1}{2} + \frac{\omega}{2},
+\]
+which is exactly the butterfly of \secref{sec:butterfly}. Each of the two
+terms belongs to a path. The value $\frac{1}{\sqrt{2}}$ in box $00$ of
+$\ket{\psi_2}$ is the product of the first two factors of path A,
+$\frac{1}{\sqrt{2}} \cdot 1$, and the arrow label is its third factor. So
+the first term is the product of the first three factors of path A. In the
+same way, the second term is the product of the first three factors of
+path C, $\frac{1}{\sqrt{2}} \cdot \omega \cdot \frac{1}{\sqrt{2}}$.
+
+This works for every box. Call the part $z_0 \to z_1 \to \cdots \to z_k$ of
+a path, up to gate $k$, a \emph{path beginning}, and the product of its
+first $k$ factors the weight of the path beginning. Suppose that every box
+in column $k - 1$ holds the sum of the weights of the path beginnings that
+end in it. An arrow from such a box into a box of column $k$ extends each of
+these beginnings by one gate, and it multiplies each weight by the arrow's
+label. The box in column $k$ adds up these products, so it again holds the
+sum of the weights of the path beginnings that end in it. In column 0, box
+$x$ holds 1 and all other boxes hold 0, so the rule holds there, and
+therefore in every column. This gives a second way to read the state vector:
+\begin{center}
+\emph{The amplitude $\psi^{(k)}_z$ is the sum of the weights of all path
+beginnings $x = z_0 \to z_1 \to \cdots \to z_k = z$ through the first $k$
+gates.}
+\end{center}
+For $\ket{\psi_3}$, the beginnings of paths A and C end in $00$,
+with weights $\frac{1}{2}$ and $\frac{\omega}{2}$, which add up to
+$\psi^{(3)}_{00} = \frac{1 + \omega}{2}$. The beginnings of paths B and D
+end in $10$, with weights $\frac{1}{2}$ and $-\frac{\omega}{2}$, which add
+up to $\psi^{(3)}_{10} = \frac{1 - \omega}{2}$. For $k = 4$, the statement
+is the path sum of \equref{eq:path-sum}.
+
+So the two methods compute the same sum, and they differ only in when they
+add:
+\begin{itemize}
+\item The state vector method fills in the boxes column by column. It adds
+  up the paths that meet in a box after every gate, and it never looks at a
+  single path. This is a form of \emph{dynamic programming}: it stores
+  partial results, the box values, so that it does not have to compute them
+  again.
+\item The path sum follows one path from left to right, then the next one,
+  and so on. It adds the paths only at the very end, when they reach the
+  final box.
+\end{itemize}
+Think of counting the routes through a city with one-way streets. You can
+write at every intersection the number of routes that reach it, street by
+street, which is fast if the city is small, even when there are millions of
+routes. Or you can walk every route, which is fast if there are few routes,
+even when the city is huge. \tabref{tab:compare} compares the two methods.
+
+\begin{table}[ht]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}l >{\raggedright\arraybackslash}p{4.1cm}
+                    >{\raggedright\arraybackslash}p{4.1cm}@{}}
+\toprule
+& State vector (Schr\"odinger) & Path sum (Feynman) \\
+\midrule
+Stores & all $2^n$ amplitudes & one basis state and one weight for each
+  path that has split off and waits to be followed \\
+Work per gate & update all $2^n$ amplitudes & one step for each path that
+  reaches the gate \\
+Total time & $g \cdot 2^n$ amplitude updates & at most $g$ steps per path,
+  fewer when paths share a beginning (\secref{sec:perf}) \\
+Memory & $2^n$ amplitudes & at most $m + 1$ stack entries, for $m$ gates
+  that split paths (\secref{sec:splitting}) \\
+Result & all $2^n$ amplitudes at once & one amplitude, or more if we keep a
+  sum for each end state \\
+Adds up paths & after every gate & only at the end \\
+\bottomrule
+\end{tabular}
+\caption{The two methods for a circuit with $n$ qubits and $g$ gates.}
+\label{tab:compare}
+\end{table}
+
+%=================================================================
+\section{Which Gates Create Paths}
+\label{sec:splitting}
+
+The number of paths decides how long the path sum takes. In this section, we
+work out how many successors a basis state can have at a gate, for every kind
+of gate.
+
+\subsection{Single-qubit gates in a larger system}
+
+A gate $G$ on qubit $q$ of an $n$-qubit system is the tensor product of $G$
+with an identity matrix on every other qubit. By
+\equref{eq:tensor-element}, its matrix element is a product with one factor
+per qubit. The factor for qubit $q$ is $G_{z'_q z_q}$. The factor for every
+other qubit $j$ is $I_{z'_j z_j}$, which is 1 if $z'_j = z_j$ and 0
+otherwise. So
+\begin{equation}
+\label{eq:one-qubit-rule}
+\mel{z'}{G_q}{z} =
+\begin{cases}
+G_{z'_q z_q} & \text{if $z'$ and $z$ agree on all qubits except $q$}, \\
+0 & \text{otherwise.}
+\end{cases}
+\end{equation}
+For example, the Hadamard gate on qubit~1 is the matrix $I \otimes H$ from
+\secref{sec:notation}. Its column 00 is $\frac{1}{\sqrt{2}}(1, 1, 0, 0)^T$,
+so from $\ket{00}$ a path can go to $\ket{00}$ or to $\ket{01}$. Only
+qubit~1 can change. In general, the rule means that a single-qubit gate
+gives every path at most \emph{two} successors, whatever the number of
+qubits. To find them, the path sum never has to look at the $2^n$ entries of
+a column of the large matrix. It only needs the two entries in column $z_q$
+of the $2 \times 2$ matrix $G$.
+
+\subsection{Three kinds of gates}
+
+Whether a path gets one or two successors depends on the zeros in the
+$2 \times 2$ matrix:
+\begin{itemize}
+\item \textbf{Diagonal gates} have one nonzero entry in each column, on the
+  diagonal. The path keeps its basis state, and its weight gets multiplied by
+  a phase:
+  \begin{gather*}
+  Z = \bmatr 1 & 0 \\ 0 & -1 \emat, \qquad
+  S = \bmat 1 & 0 \\ 0 & \iu \emat, \qquad
+  T = \bmat 1 & 0 \\ 0 & \omega \emat, \\[4pt]
+  U_1(\lambda) = \bmat 1 & 0 \\ 0 & e^{\iu\lambda} \emat, \qquad
+  R_z(\theta) = \bmat e^{-\iu\theta/2} & 0 \\ 0 & e^{\iu\theta/2} \emat.
+  \end{gather*}
+\item \textbf{Permutation gates} also have one nonzero entry in each
+  column, but off the diagonal. The path moves to exactly one other basis
+  state. For $Y$, the weight also gets multiplied by $\iu$ or $-\iu$:
+  \[
+  X = \bmat 0 & 1 \\ 1 & 0 \emat, \qquad
+  Y = \bmatr 0 & -\iu \\ \iu & 0 \emat.
+  \]
+\item \textbf{Splitting gates} have two nonzero entries in a column. The
+  path splits into two paths:
+  \begin{gather*}
+  H = \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ 1 & -1 \emat, \qquad
+  V = \sqrt{X} = \frac{1}{2} \bmat 1 + \iu & 1 - \iu \\
+                                   1 - \iu & 1 + \iu \emat, \\[4pt]
+  R_x(\theta) = \bmat \cos\frac{\theta}{2} & -\iu \sin\frac{\theta}{2} \\
+                      -\iu \sin\frac{\theta}{2} & \cos\frac{\theta}{2} \emat,
+  \qquad
+  R_y(\theta) = \bmatr \cos\frac{\theta}{2} & -\sin\frac{\theta}{2} \\
+                       \sin\frac{\theta}{2} & \cos\frac{\theta}{2} \emat.
+  \end{gather*}
+  The rotations split for almost every angle $\theta$. At special angles,
+  some entries are zero: $R_x(0) = I$ is diagonal, and
+  $R_x(\pi) = -\iu X$ is a permutation gate.\footnote{In floating-point
+  arithmetic, $\cos(\pi/2)$ comes out as about $6 \times 10^{-17}$ rather
+  than 0. The code therefore treats $R_x(\pi)$ as a splitting gate: every
+  path through it splits in two, and one of the two gets a weight of about
+  $6 \times 10^{-17}$. The result is still correct, but each such gate
+  doubles the number of paths.}
+\end{itemize}
+
+\subsection{Controlled gates}
+
+A controlled gate with control qubit $c$ and target qubit $q$ is
+\[
+\kouters{0}_c \otimes I_q + \kouters{1}_c \otimes G_q,
+\]
+as we saw for the \CNOT\ gate in \secref{sec:notation}. If the control bit of
+the basis state is 0, the gate is the identity, and the path continues
+unchanged with weight 1. If the control bit is 1, $G$ acts on the target
+qubit, and the rules above apply. A controlled Hadamard gate therefore
+splits a path only if the path's control bit is 1. A \CNOT\ gate never
+splits a path. It either does nothing or flips the target bit.
+
+\subsection{Counting paths}
+
+With $m$ splitting gates in a circuit, each path splits at most $m$ times.
+A circuit with $m$ splitting gates therefore has at most $2^m$ paths, and the
+number does not depend on the number of qubits $n$. Our example has $m = 2$
+splitting gates, the two Hadamard gates, and $2^2 = 4$ paths.
+
+\subsection{A circuit on 100 qubits}
+\label{sec:hundred}
+
+We now build a circuit on $n$ qubits whose paths have the same weights as
+those of the example. It keeps the gates $H$, $T$, $H$ on qubit~0, but moves
+the $T$ gate to the last qubit: a chain of \CNOT\ gates copies qubit~0 to
+the last qubit, the $T$ gate acts there, and the same chain in reverse
+undoes the copy. Unlike the example, the circuit has no \CNOT\ gate after
+the second Hadamard gate. For $n = 4$, it looks like this:
+\begin{qcc}
+\lstick{$q_0 = \zero$} & \gate{H} & \ctrl{1} & \qw & \qw & \qw & \qw & \qw & \ctrl{1} & \gate{H} & \qw \\
+\lstick{$q_1 = \zero$} & \qw & \targ{} & \ctrl{1} & \qw & \qw & \qw & \ctrl{1} & \targ{} & \qw & \qw \\
+\lstick{$q_2 = \zero$} & \qw & \qw & \targ{} & \ctrl{1} & \qw & \ctrl{1} & \targ{} & \qw & \qw & \qw \\
+\lstick{$q_3 = \zero$} & \qw & \qw & \qw & \targ{} & \gate{T} & \targ{} & \qw & \qw & \qw & \qw
+\end{qcc}
+A Hadamard gate on qubit~0 is followed by a chain of \CNOT\ gates down to the
+last qubit, a $T$ gate on the last qubit, the same chain of \CNOT\ gates in
+reverse, and a final Hadamard gate on qubit~0. For $n$ qubits, the circuit
+has $1 + (n - 1) + 1 + (n - 1) + 1 = 2n + 1$ gates, of which only the two
+Hadamard gates split paths. Let us follow the paths for $n = 4$:
+\begin{itemize}
+\item The first Hadamard gate splits $\ket{0000}$ into $\ket{0000}$ and
+  $\ket{1000}$, each with weight $\frac{1}{\sqrt{2}}$.
+\item The \CNOT\ chain leaves $\ket{0000}$ alone and carries the 1 down the
+  other path:
+  $\ket{1000} \to \ket{1100} \to \ket{1110} \to \ket{1111}$. After the chain,
+  the state is $\frac{1}{\sqrt{2}}(\ket{0000} + \ket{1111})$, a GHZ state.
+\item The $T$ gate multiplies the weight of the path in $\ket{1111}$ by
+  $\omega$.
+\item The reverse chain takes $\ket{1111}$ back to $\ket{1000}$.
+\item The second Hadamard gate splits both paths once more.
+\end{itemize}
+These are the four paths of \tabref{tab:paths}, stretched over more gates,
+with the same weights. Because no \CNOT\ gate follows the second Hadamard
+gate, paths B and D end in $\ket{1000}$ instead of $\ket{11}$. This is what
+\PY{print_paths()} from \secref{sec:code} prints for $n = 4$:
+\begin{textcodesmall}
+  0000 -h-> 0000 -cx-> 0000 -cx-> 0000 -cx-> 0000 -t-> 0000 -cx-> 0000 -cx-> 0000 -cx-> 0000 -h-> 0000   weight +0.500+0.000j
+  0000 -h-> 0000 -cx-> 0000 -cx-> 0000 -cx-> 0000 -t-> 0000 -cx-> 0000 -cx-> 0000 -cx-> 0000 -h-> 1000   weight +0.500+0.000j
+  0000 -h-> 1000 -cx-> 1100 -cx-> 1110 -cx-> 1111 -t-> 1111 -cx-> 1110 -cx-> 1100 -cx-> 1000 -h-> 0000   weight +0.354+0.354j
+  0000 -h-> 1000 -cx-> 1100 -cx-> 1110 -cx-> 1111 -t-> 1111 -cx-> 1110 -cx-> 1100 -cx-> 1000 -h-> 1000   weight -0.354-0.354j
+\end{textcodesmall}
+For any $n$, the final state is
+$\frac{1 + \omega}{2} \ket{00\ldots0} + \frac{1 - \omega}{2} \ket{10\ldots0}$.
+For $n = 100$, the circuit has 201 gates. A state vector would need
+$2^{100} \approx 1.27 \times 10^{30}$ amplitudes, about $10^{31}$ bytes,
+which is many orders of magnitude more than all the storage in the world.
+The path sum follows two paths through the 199 gates in the middle and four
+paths after the last gate. One walk through all four paths moves a path
+through a gate 401 times. The 100-qubit example of \secref{sec:code} walks
+the paths three times and still runs in less than a millisecond.
+
+%=================================================================
+\section{The Code}
+\label{sec:code}
+
+\findcode{src/feynman.py}
+
+\noindent
+The file \PY{src/feynman.py} has about 220 lines of Python. The path sum
+itself takes about 70 of them, on top of qcc's circuits and their IR. The
+rest are the examples of this document and a test that compares the path
+sum with the state vector. As with all programs in qcc, run it from the root
+of the repository:
+\begin{textcode}
+cd qcc
+export PYTHONPATH=$PWD/src/lib
+python3 -m src.feynman
+\end{textcode}
+Setting \PY{PYTHONPATH} lets Python find the compiled library
+\PY{libxgates}, which qcc uses to apply gates to the state vector. Without
+it, qcc prints a warning and falls back to a much slower Python
+implementation. The file starts with these imports:
+\begin{pycode}
+import math
+import random
+
+from absl import app
+
+from src.lib import circuit
+\end{pycode}
+In the following, we go through the file function by function. To see what
+each function does, we also type the example into the Python interpreter.
+Lines that start with \PY{>>>} are our input, the other lines are Python's
+answers. We produced every one of these answers by running the lines shown.
+
+\subsection{From the circuit to a list of gates}
+
+A circuit made with \PY{eager=False} records its gates in an IR, a list of
+nodes in \PY{qc.ir.gates}. Each node has a name, the qubits it acts on, and
+the $2 \times 2$ matrix of the gate. A controlled gate stores its control
+qubit, its target qubit, and the $2 \times 2$ matrix that acts on the target.
+For a \CNOT\ gate, this is the matrix $X$. We build the example circuit in the
+interpreter and print its IR:
+\begin{pycode}
+>>> from src.lib import circuit
+>>> from src.feynman import gates_from_ir, branches, splits, paths
+>>> from src.feynman import amplitude, print_paths
+>>> qc = circuit.qc('paths', eager=False)
+>>> qc.reg(2)
+[0, 1]
+>>> qc.h(0)
+>>> qc.t(0)
+>>> qc.h(0)
+>>> qc.cx(0, 1)
+>>> print(qc.ir)
+h(0)
+t(0)
+h(0)
+cx(0, 1)
+
+\end{pycode}
+\PY{qc.reg(2)} returns the new register, the list of its qubit indices, and
+the interpreter prints it. The empty line at the end comes from
+\PY{print}: the text of the IR already ends with a line break. The function
+\PY{gates_from_ir} turns the IR into a simple list of gates for the path
+sum:
+\begin{pycode}
+def gates_from_ir(qc_ir, nbits: int):
+  """Turn the IR of a circuit into a list of gates for the path sum.
+
+  A gate is a tuple (name, target mask, control mask, 2x2 matrix). As
+  everywhere in qcc, qubit 0 is the most significant bit of a basis state.
+  Circuits only record their IR when they are made with eager=False.
+  """
+
+  def mask(qubit: int) -> int:
+    return 1 << (nbits - 1 - qubit)
+
+  gates = []
+  for node in qc_ir.gates:
+    if not node.is_gate():  # Skip sections, they only group gates.
+      continue
+    u = [[complex(node.gate[row, col]) for col in range(2)]
+         for row in range(2)]
+    if node.is_single():
+      gates.append((node.name, mask(node.idx0), 0, u))
+    else:
+      gates.append((node.name, mask(node.idx1), mask(node.ctl), u))
+  return gates
+\end{pycode}
+The path sum represents a basis state as an integer, for example $\ket{10}$
+as the number 2 (binary 10). To test or change the bit of a qubit, it uses a
+\emph{mask}, a number with a single 1 bit at the position of the qubit. Since
+qubit~0 is the most significant bit, \PY{mask(qubit)} shifts a 1 to the left
+by \PY{nbits - 1 - qubit} positions. For two qubits:
+\[
+\text{\PY{mask(0)}} = 1 \ll 1 = 2 = \texttt{0b10}, \qquad
+\text{\PY{mask(1)}} = 1 \ll 0 = 1 = \texttt{0b01}.
+\]
+The loop over the IR skips nodes that are not gates. These nodes mark the
+start and the end of a \emph{section}, a named group of gates, for example
+the five gates of a Toffoli gate (\secref{sec:toffoli}). For each gate, the
+code copies the $2 \times 2$ matrix into a nested Python list \PY{u}, so
+that \PY{u[row][col]} is the matrix element
+$\mel{\text{row}}{G}{\text{col}}$. A single-qubit gate gets the control mask
+0, which means \emph{no control}. A controlled gate gets the mask of its
+target qubit \PY{node.idx1} and the mask of its control qubit
+\PY{node.ctl}. Here is the result for our circuit:
+\begin{pycode}
+>>> gates = gates_from_ir(qc.ir, 2)
+>>> [(name, tmask, cmask) for name, tmask, cmask, u in gates]
+[('h', 2, 0), ('t', 2, 0), ('h', 2, 0), ('cx', 1, 2)]
+>>> h, t, cx = gates[0], gates[1], gates[3]
+>>> h[3]
+[[(0.7071067690849304+0j), (0.7071067690849304+0j)], [(0.7071067690849304+0j), (-0.7071067690849304+0j)]]
+>>> t[3]
+[[(1+0j), 0j], [0j, (0.7071067690849304+0.7071067690849304j)]]
+>>> cx[3]
+[[0j, (1+0j)], [(1+0j), 0j]]
+\end{pycode}
+The three gates on qubit~0 have target mask 2 (binary 10) and no control.
+The \CNOT\ gate has target mask 1 (qubit~1) and control mask 2 (qubit~0), and
+its matrix is $X$. The matrices are the $2 \times 2$ matrices $H$, $T$, and
+$X$ from \secref{sec:notation}, not the $4 \times 4$ matrices $G_k$. The
+masks say which qubits the gates act on.
+
+The value \PY{0.7071067690849304} is not quite
+$\frac{1}{\sqrt{2}} = 0.7071067811865476$. qcc stores gates in single
+precision, which keeps about seven decimal digits. The call to
+\PY{complex()} converts each entry to a Python complex number in double
+precision, but it cannot bring back the digits that were lost.
+
+\subsection{One step of a path: \texttt{branches}}
+
+The heart of the path sum is the function that tells where a path can go
+next. Given a gate and the current basis state \PY{z}, it produces every
+basis state $z'$ with $\mel{z'}{G}{z} \neq 0$, together with that matrix
+element:
+\begin{pycode}
+def branches(gate, z: int):
+  """Yield each basis state z' with <z'|gate|z> != 0, and that element."""
+
+  _, tmask, cmask, u = gate
+  if (z & cmask) != cmask:  # The control is |0>, the gate is the identity.
+    yield z, 1
+    return
+  b = 1 if z & tmask else 0  # Value of the target bit in z.
+  if u[0][b] != 0:
+    yield z & ~tmask, u[0][b]  # Target bit becomes 0.
+  if u[1][b] != 0:
+    yield z | tmask, u[1][b]  # Target bit becomes 1.
+\end{pycode}
+The function uses three bit operations of Python. The operator \PY{&} (and)
+keeps only the bits that are 1 in both numbers, \PY{|} (or) sets the bits
+that are 1 in either number, and \PY{~} (not) flips all bits:
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}l l c c@{}}
+\toprule
+Expression & Meaning & $z = 10$ & $z = 01$ \\
+\midrule
+\PY{z & tmask} & keep only the target bit & $10$ & $00$ \\
+\PY{z & ~tmask} & clear the target bit & $00$ & $01$ \\
+\PY{z | tmask} & set the target bit & $10$ & $11$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The table uses the target mask $10$ of qubit~0. In the interpreter, the
+results come out as decimal numbers:
+\begin{pycode}
+>>> z, tmask = 0b10, 0b10
+>>> z & tmask, z & ~tmask, z | tmask
+(2, 0, 2)
+>>> z = 0b01
+>>> z & tmask, z & ~tmask, z | tmask
+(0, 1, 3)
+\end{pycode}
+Python's integers have no fixed number of bits, so \PY{~tmask} prints as the
+negative number \PY{-3}. Python treats a negative number as if it had
+infinitely many leading 1 bits. In this form, $-3$ has a 1 in every bit
+position except that of the target bit, so \PY{z & ~tmask} still clears only
+the target bit.
+Now we can read \PY{branches} line by line:
+\begin{enumerate}
+\item \PY{z & cmask} keeps only the control bit of \PY{z}. If it differs
+  from \PY{cmask}, the control qubit is $\zero$, the gate acts as the
+  identity, and the only successor is \PY{z} itself, with the matrix
+  element $\mel{z}{I}{z} = 1$. A gate without a control has \PY{cmask = 0},
+  and since \PY{z & 0} is always \PY{0}, this test never fires for it.
+\item \PY{b} is the value of the target bit of \PY{z}, 0 or 1.
+\item By the rule in \equref{eq:one-qubit-rule}, a successor can only differ
+  from \PY{z} in the target bit, and its matrix element is
+  $G_{b' b}$, where $b'$ is the new value of the target bit. These are the
+  two entries of column \PY{b} of the $2 \times 2$ matrix: \PY{u[0][b]} for
+  $b' = 0$ and \PY{u[1][b]} for $b' = 1$. The code clears or sets the target
+  bit accordingly.
+\item Zero entries produce no successor. This is how the zero terms of the
+  path sum are skipped without ever being computed.
+\end{enumerate}
+The keyword \PY{yield} makes \PY{branches} a \emph{generator}. Instead of
+returning a list, it hands out its results one at a time, whenever the
+caller asks for the next one. \PY{list()} collects all of them:
+\begin{pycode}
+>>> list(branches(h, 0b00))
+[(0, (0.7071067690849304+0j)), (2, (0.7071067690849304+0j))]
+>>> list(branches(h, 0b10))
+[(0, (0.7071067690849304+0j)), (2, (-0.7071067690849304+0j))]
+>>> list(branches(t, 0b10))
+[(2, (0.7071067690849304+0.7071067690849304j))]
+>>> list(branches(cx, 0b00))
+[(0, 1)]
+>>> list(branches(cx, 0b10))
+[(3, (1+0j))]
+\end{pycode}
+Compare this with \tabref{tab:transitions}. From $\ket{00}$ (the number 0),
+the Hadamard gate leads to $\ket{00}$ and $\ket{10}$ (the numbers 0 and 2),
+each with $\frac{1}{\sqrt{2}}$. From $\ket{10}$, it leads to $\ket{00}$ with
+$\frac{1}{\sqrt{2}}$ and to $\ket{10}$ with $-\frac{1}{\sqrt{2}}$. The $T$
+gate leaves $\ket{10}$ where it is and multiplies by $\omega$. The \CNOT\
+gate sees control bit 0 in $\ket{00}$, so the identity branch yields the
+weight 1, a Python integer rather than a complex number. In $\ket{10}$, the
+control bit is 1, \PY{u[0][0]} is 0, and
+\PY{u[1][0]} is 1, so the only successor is $\ket{11}$ (the number 3).
+
+\subsection{Gates that split: \texttt{splits}}
+
+The function \PY{splits} tells whether a gate can split a path, that is,
+whether a column of its $2 \times 2$ matrix has two nonzero entries:
+\begin{pycode}
+def splits(gate) -> bool:
+  """True if the gate can split a path, i.e., a column has two non-zeros."""
+
+  u = gate[3]
+  return any(u[0][b] != 0 and u[1][b] != 0 for b in range(2))
+\end{pycode}
+For our circuit, the two Hadamard gates split, $T$ and \CNOT\ do not:
+\begin{pycode}
+>>> [splits(gate) for gate in gates]
+[True, False, True, False]
+\end{pycode}
+The path sum itself does not need this function. The examples and the test
+use it to count the splitting gates of a circuit.
+
+\subsection{Walking all paths: \texttt{paths}}
+
+The function \PY{paths} follows every path from a start state \PY{x} to the
+end of the circuit:
+\begin{pycode}
+def paths(gates, x: int):
+  """Walk all paths that start in basis state x, depth first.
+
+  Yields the final basis state and the weight of each path. The stack
+  holds at most one open branch per splitting gate on the current path.
+  """
+
+  stack = [(0, x, 1)]  # Gates applied so far, basis state, path weight.
+  while stack:
+    k, z, weight = stack.pop()
+    if k == len(gates):  # A complete path.
+      yield z, weight
+      continue
+    for z_next, u in branches(gates[k], z):
+      stack.append((k + 1, z_next, weight * u))
+\end{pycode}
+An entry \PY{(k, z, weight)} on the stack stands for the beginning of a path:
+after the first \PY{k} gates, the path is in basis state \PY{z}, and the
+product of its matrix elements so far is \PY{weight}. The stack is a Python
+list. \PY{append} puts an entry on top, and \PY{pop} takes the top entry off
+again. The last entry put on the stack is the first one taken off.
+
+Each round of the \PY{while} loop takes one entry off the stack. If the
+entry has gone through all gates, it is a complete path, and \PY{paths}
+yields its final basis state and weight. Otherwise, \PY{branches} produces
+the successors at gate \PY{k}, and each successor goes on the stack with its
+weight multiplied by the matrix element. A splitting gate puts two entries on
+the stack. One of them is taken off right away, the other waits until the
+walk returns to it.
+
+\tabref{tab:trace} shows every step of the walk for our circuit, starting in
+$\ket{00}$. We wrote down the stack after each round of the loop.
+
+\begin{table}[ht]
+\centering
+\small
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}r l l l@{}}
+\toprule
+Step & Taken off & What happens & Stack afterwards (bottom to top) \\
+\midrule
+1 & $(0, 00, 1)$ & $H$ splits & $(1, 00, \frac{1}{\sqrt{2}})\;
+  (1, 10, \frac{1}{\sqrt{2}})$ \\
+2 & $(1, 10, \frac{1}{\sqrt{2}})$ & $T$, times $\omega$ &
+  $(1, 00, \frac{1}{\sqrt{2}})\; (2, 10, \frac{\omega}{\sqrt{2}})$ \\
+3 & $(2, 10, \frac{\omega}{\sqrt{2}})$ & $H$ splits &
+  $(1, 00, \frac{1}{\sqrt{2}})\; (3, 00, \frac{\omega}{2})\;
+  (3, 10, -\frac{\omega}{2})$ \\
+4 & $(3, 10, -\frac{\omega}{2})$ & \CNOT, control 1 &
+  $(1, 00, \frac{1}{\sqrt{2}})\; (3, 00, \frac{\omega}{2})\;
+  (4, 11, -\frac{\omega}{2})$ \\
+5 & $(4, 11, -\frac{\omega}{2})$ & path D done &
+  $(1, 00, \frac{1}{\sqrt{2}})\; (3, 00, \frac{\omega}{2})$ \\
+6 & $(3, 00, \frac{\omega}{2})$ & \CNOT, control 0 &
+  $(1, 00, \frac{1}{\sqrt{2}})\; (4, 00, \frac{\omega}{2})$ \\
+7 & $(4, 00, \frac{\omega}{2})$ & path C done &
+  $(1, 00, \frac{1}{\sqrt{2}})$ \\
+8 & $(1, 00, \frac{1}{\sqrt{2}})$ & $T$, times 1 &
+  $(2, 00, \frac{1}{\sqrt{2}})$ \\
+9 & $(2, 00, \frac{1}{\sqrt{2}})$ & $H$ splits &
+  $(3, 00, \frac{1}{2})\; (3, 10, \frac{1}{2})$ \\
+10 & $(3, 10, \frac{1}{2})$ & \CNOT, control 1 &
+  $(3, 00, \frac{1}{2})\; (4, 11, \frac{1}{2})$ \\
+11 & $(4, 11, \frac{1}{2})$ & path B done & $(3, 00, \frac{1}{2})$ \\
+12 & $(3, 00, \frac{1}{2})$ & \CNOT, control 0 & $(4, 00, \frac{1}{2})$ \\
+13 & $(4, 00, \frac{1}{2})$ & path A done & empty \\
+\bottomrule
+\end{tabular}
+\caption{The walk of \texttt{paths(gates, 0b00)}. Each entry is
+$(k, z, \text{weight})$. When a path is done, \texttt{paths} yields its
+final basis state and weight.}
+\label{tab:trace}
+\end{table}
+
+\noindent
+A few things are worth noting:
+\begin{itemize}
+\item \PY{branches} produces the successor with target bit 0 first. Because
+  the stack hands out the last entry first, the walk follows the successor
+  with target bit 1 first. That is why the paths come out in the order D, C,
+  B, A.
+\item The walk finishes one path completely before it starts the next. This
+  is called a \emph{depth-first} walk. The state vector method, in contrast,
+  moves all paths forward one gate at a time.
+\item Paths that share a beginning share the work for it. Paths A and B are
+  one stack entry until the second Hadamard gate splits them in step 9.
+\item The stack never holds more than three entries (in steps 3 and 4). In
+  general, it holds at most one waiting entry per splitting gate on the
+  current path, plus the current entry: at most $m + 1$ entries for $m$
+  splitting gates. This is the whole memory of the path sum.
+\end{itemize}
+In the interpreter, the four paths come out in the same order:
+\begin{pycode}
+>>> list(paths(gates, 0b00))
+[(3, (-0.3535533724408484-0.3535533724408484j)), (0, (0.3535533724408484+0.3535533724408484j)), (3, (0.4999999828857291+0j)), (0, (0.4999999828857291+0j))]
+\end{pycode}
+The weights are $-\frac{\omega}{2} \approx -0.3536 - 0.3536\,\iu$,
+$\frac{\omega}{2}$, $\frac{1}{2}$, and $\frac{1}{2}$. Instead of $0.5$,
+Python shows \PY{0.4999999828857291}. This is the single-precision
+$\frac{1}{\sqrt{2}}$ multiplied by itself.
+
+\subsection{One amplitude: \texttt{amplitude}}
+
+To get one amplitude $\mel{y}{U}{x}$, we add up the weights of the paths
+that end in \PY{y}:
+\begin{pycode}
+def amplitude(gates, x: int, y: int) -> complex:
+  """<y|U|x> is the sum of the weights of all paths from x that end in y."""
+
+  return complex(sum(weight for z, weight in paths(gates, x) if z == y))
+\end{pycode}
+The expression inside \PY{sum()} is a generator expression. It takes the
+paths from \PY{paths} one at a time and keeps the weights of those that end
+in \PY{y}. No list of paths is ever built. If no path ends in \PY{y}, the
+sum is the integer 0, and \PY{complex()} turns it into \PY{0j}, so that the
+function always returns a complex number:
+\begin{pycode}
+>>> amplitude(gates, 0b00, 0b00)
+(0.8535533553265775+0.3535533724408484j)
+>>> amplitude(gates, 0b00, 0b11)
+(0.14644661044488072-0.3535533724408484j)
+>>> amplitude(gates, 0b00, 0b01)
+0j
+\end{pycode}
+These are $\frac{1 + \omega}{2}$, $\frac{1 - \omega}{2}$, and 0, as we
+computed by hand.
+
+\subsection{Printing the paths: \texttt{print\_paths}}
+
+For small circuits, it is instructive to see every path with its history.
+\PY{print_paths} does the same walk as \PY{paths}, but with a recursive
+function instead of a stack, and it builds a string of the basis states
+along the way:
+\begin{pycode}
+def print_paths(gates, nbits: int, x: int):
+  """Print every path that starts in basis state x, with its weight."""
+
+  def walk(k, z, weight, history):
+    if k == len(gates):
+      print(f'  {history}   weight {complex(weight):+.3f}')
+      return
+    for z_next, u in branches(gates[k], z):
+      walk(k + 1, z_next, weight * u,
+           f'{history} -{gates[k][0]}-> {z_next:0{nbits}b}')
+
+  walk(0, x, 1, f'{x:0{nbits}b}')
+\end{pycode}
+The inner function \PY{walk} calls itself once for every successor. The two
+formats in its f-strings work like this:
+\begin{itemize}
+\item \PY{{z_next:0{nbits}b}} writes a basis state in binary, padded with
+  zeros to \PY{nbits} digits.
+\item \PY{{complex(weight):+.3f}} writes the real and the imaginary part of
+  the weight, each with a sign and three decimals.
+\end{itemize}
+A recursive function is shorter, but Python allows only about 1{,}000
+nested calls by default. \PY{walk} needs one nested call per gate, which is
+fine for small examples. That is why \PY{paths} uses an explicit stack
+instead: it works for any number of gates.
+
+\subsection{The first example: \texttt{example\_paths}}
+
+The function \PY{example_paths} builds the example circuit, prints its paths,
+and compares the path sum with the state vector:
+\begin{pycode}
+def example_paths():
+  """All paths of a small circuit, and how they interfere."""
+
+  qc = circuit.qc('paths', eager=False)
+  qc.reg(2)
+  qc.h(0)
+  qc.t(0)
+  qc.h(0)
+  qc.cx(0, 1)
+  gates = gates_from_ir(qc.ir, 2)
+
+  print('Paths of h(0) t(0) h(0) cx(0, 1), starting in |00>:')
+  print_paths(gates, 2, 0)
+
+  print('Sum over paths vs. state vector:')
+  qc.run()  # Apply the recorded gates to the state vector.
+  for y in range(4):
+    print(f'  <{y:02b}|U|00> = {amplitude(gates, 0, y):+.3f}   '
+          f'state vector: {complex(qc.psi[y]):+.3f}')
+\end{pycode}
+\PY{qc.run()} applies the recorded gates to the state vector of the circuit,
+with the butterflies of \secref{sec:butterfly}. After that, \PY{qc.psi[y]}
+is the amplitude of basis state \PY{y}. This is the output:
+\begin{textcode}
+Paths of h(0) t(0) h(0) cx(0, 1), starting in |00>:
+  00 -h-> 00 -t-> 00 -h-> 00 -cx-> 00   weight +0.500+0.000j
+  00 -h-> 00 -t-> 00 -h-> 10 -cx-> 11   weight +0.500+0.000j
+  00 -h-> 10 -t-> 10 -h-> 00 -cx-> 00   weight +0.354+0.354j
+  00 -h-> 10 -t-> 10 -h-> 10 -cx-> 11   weight -0.354-0.354j
+Sum over paths vs. state vector:
+  <00|U|00> = +0.854+0.354j   state vector: +0.854+0.354j
+  <01|U|00> = +0.000+0.000j   state vector: +0.000+0.000j
+  <10|U|00> = +0.000+0.000j   state vector: +0.000+0.000j
+  <11|U|00> = +0.146-0.354j   state vector: +0.146-0.354j
+\end{textcode}
+The four lines of paths are paths A, B, C, and D of \tabref{tab:paths}, in
+this order, because the recursion follows the successor with target bit 0
+first. Both methods agree on all four amplitudes.
+
+\subsection{Testing against the state vector}
+
+One example is not a proof. The function \PY{random_circuit} builds random
+circuits from qcc's gates:
+\begin{pycode}
+def random_circuit(nbits: int, ngates: int):
+  """Make a non-eager circuit of random gates from qcc's gate set."""
+
+  qc = circuit.qc('random', eager=False)
+  qc.reg(nbits)
+  kinds = 2 if nbits == 1 else 4 if nbits == 2 else 5
+  for _ in range(ngates):
+    q = random.sample(range(nbits), min(nbits, 3))
+    angle = random.uniform(-math.pi, math.pi)
+    kind = random.randrange(kinds)
+    if kind == 0:
+      name = random.choice(['h', 's', 't', 'v', 'x', 'y', 'z', 'yroot',
+                            'sdag', 'tdag'])
+      getattr(qc, name)(q[0])
+    elif kind == 1:
+      name = random.choice(['rx', 'ry', 'rz', 'u1'])
+      getattr(qc, name)(q[0], angle)
+    elif kind == 2:
+      name = random.choice(['cx', 'cy', 'cz', 'ch', 'cs', 'ct', 'cv'])
+      getattr(qc, name)(q[0], q[1])
+    elif kind == 3:
+      name = random.choice(['crx', 'cry', 'crz', 'cu1'])
+      getattr(qc, name)(q[0], q[1], angle)
+    else:
+      qc.ccx(q[0], q[1], q[2])
+  return qc
+\end{pycode}
+There are five kinds of gates: fixed single-qubit gates (kind 0), rotations
+with a random angle (kind 1), controlled gates (kind 2), controlled rotations
+(kind 3), and the Toffoli gate (kind 4). A controlled gate needs two qubits
+and a Toffoli gate three, so \PY{kinds} limits the choice for small circuits.
+\PY{random.sample} picks up to three different qubits.
+\PY{getattr(qc, name)} looks up the gate function by its name, for example
+\PY{qc.cz} for \PY{'cz'}.
+
+The function \PY{verify} runs the path sum and the state vector on many
+random circuits and compares all amplitudes:
+\begin{pycode}
+def verify(ncircuits: int):
+  """Compare the path sum with the state vector on random circuits."""
+
+  max_err = 0.0
+  for _ in range(ncircuits):
+    # The walk takes up to 2^m steps for m splitting gates, keep m small.
+    while True:
+      nbits = random.randint(1, 5)
+      qc = random_circuit(nbits, random.randint(1, 12))
+      gates = gates_from_ir(qc.ir, nbits)
+      if sum(splits(gate) for gate in gates) <= 12:
+        break
+    qc.run()
+
+    # One walk gives all amplitudes, as every path ends in some y.
+    sums = [0] * 2**nbits
+    for z, weight in paths(gates, 0):
+      sums[z] += weight
+    for y in range(2**nbits):
+      max_err = max(max_err, abs(sums[y] - complex(qc.psi[y])))
+  if max_err > 1e-5:
+    raise AssertionError(f'Path sum differs from state vector: {max_err}')
+  print(f'Random circuits: {ncircuits}, all amplitudes match the state '
+        f'vector, max error {max_err:.1e}')
+\end{pycode}
+\begin{itemize}
+\item The \PY{while} loop throws away circuits with more than 12 splitting
+  gates, so that no test circuit has more than $2^{12} = 4{,}096$ paths and
+  the test stays fast. A Toffoli gate counts as three splitting gates
+  (\secref{sec:toffoli}).
+\item Instead of calling \PY{amplitude} once per final state, the test walks
+  the paths once and adds each weight to the entry of its final state in
+  \PY{sums}. Every path ends somewhere, so one walk gives all $2^n$
+  amplitudes. The list \PY{sums} is, of course, a state vector again. This is
+  fine for a test with at most five qubits.
+\item qcc computes in single precision, which is accurate to about seven
+  digits. The test therefore accepts differences up to $10^{-5}$.
+\end{itemize}
+How do we know that this test can fail at all? We broke copies of the code
+on purpose in three ways: we transposed every gate matrix (\PY{u[row][col]}
+and \PY{u[col][row]} swapped), we used qubit~0 as the least significant bit,
+and we ignored all controls. We ran the test five times on each broken copy,
+and it rejected every one of them in every run. The largest errors were 2.0
+for the transposed matrices, about 1.0 to 1.2 for the reversed qubit order,
+and about 1.6 to 2.0 for the missing controls. The unchanged code passed
+all five runs, with a maximum error of about $10^{-7}$.
+
+\subsection{One hundred qubits: \texttt{example\_large}}
+
+The last example builds the circuit of \secref{sec:hundred} on 100 qubits:
+\begin{pycode}
+def example_large(nbits: int):
+  """The circuit of example_paths(), spread across nbits qubits."""
+
+  # There is no qc.reg() here, a state vector of 2^nbits amplitudes would
+  # not fit into memory. A non-eager circuit only records the gates.
+  qc = circuit.qc('large', eager=False)
+  qc.h(0)
+  for q in range(nbits - 1):  # Makes (|00...0> + |11...1>) / sqrt(2).
+    qc.cx(q, q + 1)
+  qc.t(nbits - 1)
+  for q in reversed(range(nbits - 1)):
+    qc.cx(q, q + 1)
+  qc.h(0)
+  gates = gates_from_ir(qc.ir, nbits)
+
+  npaths = sum(1 for _ in paths(gates, 0))
+  nsplit = sum(splits(gate) for gate in gates)
+  print(f'{nbits} qubits, {len(gates)} gates, {nsplit} of them split paths, '
+        f'{npaths} paths:')
+  for label, y in (('00...0', 0), ('10...0', 1 << (nbits - 1))):
+    print(f'  <{label}|U|00...0> = {amplitude(gates, 0, y):+.3f}')
+\end{pycode}
+The function never calls \PY{qc.reg()}, because that would create a state
+vector with $2^{100}$ amplitudes. Without a register, the non-eager circuit
+only records the gates. Python integers can have any number of bits, so the
+basis states of 100 qubits are no problem for the path sum. The final state
+$\ket{10\ldots0}$ is the integer \PY{1 << 99}, a 1 followed by 99 zeros in
+binary. The line that computes \PY{npaths} counts the paths by walking them
+once.
+
+\subsection{Putting it together: \texttt{main}}
+
+\PY{main} runs the three parts:
+\begin{pycode}
+def main(argv):
+  if len(argv) > 1:
+    raise app.UsageError('Too many command-line arguments.')
+
+  example_paths()
+  verify(200)
+  example_large(100)
+
+
+if __name__ == '__main__':
+  app.run(main)
+\end{pycode}
+This is the complete output of \PY{python3 -m src.feynman}:
+\begin{textcode}
+Paths of h(0) t(0) h(0) cx(0, 1), starting in |00>:
+  00 -h-> 00 -t-> 00 -h-> 00 -cx-> 00   weight +0.500+0.000j
+  00 -h-> 00 -t-> 00 -h-> 10 -cx-> 11   weight +0.500+0.000j
+  00 -h-> 10 -t-> 10 -h-> 00 -cx-> 00   weight +0.354+0.354j
+  00 -h-> 10 -t-> 10 -h-> 10 -cx-> 11   weight -0.354-0.354j
+Sum over paths vs. state vector:
+  <00|U|00> = +0.854+0.354j   state vector: +0.854+0.354j
+  <01|U|00> = +0.000+0.000j   state vector: +0.000+0.000j
+  <10|U|00> = +0.000+0.000j   state vector: +0.000+0.000j
+  <11|U|00> = +0.146-0.354j   state vector: +0.146-0.354j
+Random circuits: 200, all amplitudes match the state vector, max error 1.3e-07
+100 qubits, 201 gates, 2 of them split paths, 4 paths:
+  <00...0|U|00...0> = +0.854+0.354j
+  <10...0|U|00...0> = +0.146-0.354j
+\end{textcode}
+The random circuits are different in every run, so the maximum error varies
+a little from run to run. It is always around $10^{-7}$, the precision of
+single-precision numbers.
+
+%=================================================================
+\section{How Fast Is It?}
+\label{sec:perf}
+
+\subsection{Counting steps}
+
+Most rounds of the loop in \PY{paths} move one path beginning through one
+gate. We call such a round a \emph{step}. Suppose a circuit has $g$ gates,
+and $m$ of them are splitting gates, spread evenly: each splitting gate
+starts a stretch of $s = g/m$ gates. The first splitting gate splits the
+single path in two, and these two paths walk through the first stretch. The
+second splitting gate splits them into four, which walk through the second
+stretch, and so on, up to $2^m$ paths in the last stretch. Adding up all
+stretches gives
+\[
+\text{steps} \approx s \cdot (2 + 4 + 8 + \cdots + 2^m)
+  \approx s \cdot 2^{m+1} = \frac{2g}{m}\, 2^m.
+\]
+For a fixed stretch length $s$, the number of steps doubles with every
+additional splitting gate. It does not depend on the number of qubits $n$.
+The state vector method, in contrast, updates $2^n$ amplitudes per gate,
+$g \cdot 2^n$ in total, which doubles with every additional qubit and does
+not depend on $m$.
+
+\subsection{Measurements}
+
+We measured both methods with circuits of $g = 300$ gates. Of these, $m$
+are Hadamard gates, one at the start of each stretch, at the positions $0$,
+$s$, $2s$, and so on, rounded down to whole numbers. The other $300 - m$
+gates are random \CNOT, controlled $Z$, $T$, $S$, $X$, and controlled $U_1$
+gates, which never split a path. For the path sum, we measured the time to
+compute one amplitude, $\mel{0\ldots0}{U}{0\ldots0}$, for $n = 30$ and
+$n = 100$ qubits. For the state vector, we measured the time to apply the
+same kind of circuit with $m = 12$ in qcc, using \PY{libxgates} on a single
+core, for $n = 20$ to $26$ qubits. Both ran on an Apple M5 Pro with
+Python 3.14. The results are in \tabref{tab:perf}.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{@{}r r r r r@{}}
+\toprule
+\multicolumn{5}{c}{Path sum, one amplitude} \\
+\midrule
+Splitting gates $m$ & Paths $2^m$ & Steps & Time, $n = 30$ & Time, $n = 100$ \\
+\midrule
+ 8 & 256 & 18{,}955 & 0.003 s & 0.004 s \\
+10 & 1{,}024 & 60{,}357 & 0.011 s & 0.013 s \\
+12 & 4{,}096 & 200{,}655 & 0.037 s & 0.043 s \\
+14 & 16{,}384 & 693{,}375 & 0.127 s & 0.143 s \\
+16 & 65{,}536 & 2{,}416{,}057 & 0.454 s & 0.502 s \\
+18 & 262{,}144 & 8{,}575{,}821 & 1.57 s & 1.71 s \\
+20 & 1{,}048{,}576 & 30{,}408{,}675 & 5.30 s & \\
+22 & 4{,}194{,}304 & 112{,}045{,}467 & 19.5 s & \\
+\bottomrule
+\end{tabular}
+
+\vspace{12pt}
+\begin{tabular}{@{}r r r@{}}
+\toprule
+\multicolumn{3}{c}{State vector, all amplitudes} \\
+\midrule
+Qubits $n$ & Time & Memory \\
+\midrule
+20 & 0.14 s & 8 MiB \\
+22 & 0.56 s & 32 MiB \\
+24 & 2.26 s & 128 MiB \\
+26 & 9.04 s & 512 MiB \\
+\bottomrule
+\end{tabular}
+\caption{Measured run times for circuits with 300 gates. Top: the path sum,
+for $m$ splitting gates. Bottom: qcc's state vector with \texttt{libxgates}
+on one core.}
+\label{tab:perf}
+\end{table}
+
+\noindent
+The measurements confirm the two rules:
+\begin{itemize}
+\item The formula $\frac{2g}{m} 2^m$ predicts the counted steps to within
+  4\%. When $s = g/m$ is a whole number, as for $m = 10$, $12$, and $20$,
+  the steps can even be counted exactly, as shown below.
+\item Two more splitting gates make the path sum about 3.5 times slower,
+  not 4 times, because $g$ stays fixed. The number of paths $2^m$ grows by a
+  factor of 4, but the stretches get shorter, so that $\frac{2g}{m} 2^m$
+  grows only by a factor of $\frac{4m}{m + 2}$. That is 3.2 for $m = 8$ and
+  3.6 for $m = 20$.
+\item The path sum takes almost the same time for 30 and for 100 qubits.
+  The 100-qubit runs are about 10\% slower. Python stores an integer as a
+  sequence of 30-bit pieces and has faster code for numbers that fit into
+  one piece. A basis state of 30 qubits fits into one piece, and one of 100
+  qubits needs four. In a separate measurement, the three bit operations
+  \PY{z & tmask}, \PY{z & ~tmask}, and \PY{z | tmask} together took about
+  30 nanoseconds on integers of up to 30 bits, and about 60 nanoseconds on
+  integers of 31 to 100 bits.
+\item The state vector takes four times longer, and four times more memory,
+  for every two more qubits.
+\end{itemize}
+The exact count goes stretch by stretch. Number the stretches
+$j = 0, 1, \ldots, m - 1$. At the start of stretch $j$, $2^j$ path
+beginnings reach the splitting gate, which takes $2^j$ steps. They leave it
+as $2^{j+1}$ path beginnings, and each of these takes one step through each
+of the other $s - 1$ gates of the stretch. Adding up these steps gives
+\begin{align*}
+\text{stretch } j\text{:} &\quad 2^j + (s - 1)\, 2^{j+1} = (2s - 1)\, 2^j
+  \text{ steps}, \\
+\text{all stretches:} &\quad (2s - 1)(1 + 2 + \cdots + 2^{m-1})
+  = (2s - 1)(2^m - 1) \text{ steps}.
+\end{align*}
+For $m = 20$ and $s = 15$, this is $29 \cdot 1{,}048{,}575 = 30{,}408{,}675$,
+the number in the table.
+
+Per step, the Python path sum takes about 180 nanoseconds. \PY{libxgates} is
+compiled \CC\ code and takes only about 0.45 nanoseconds per amplitude per
+gate. Even so, the path sum wins in some cases. With 20 splitting gates, it
+computes one amplitude in 5.3 seconds, for any number of qubits. The state
+vector takes 9.0 seconds for 26 qubits, and four times longer for every two
+more qubits.
+
+\subsection{When to use which method}
+
+\begin{itemize}
+\item Use the state vector if you need the whole state, for example all
+  measurement probabilities, or if the circuit has fewer than about 30
+  qubits. Many algorithms start with a Hadamard gate on every qubit, which
+  already gives $m \geq n$ and at least $2^n$ paths. Grover's algorithm adds
+  $2n$ more Hadamard gates with every iteration. For most of qcc's programs,
+  the state vector is the better choice.
+\item Use the path sum if the circuit has many qubits and few splitting
+  gates, and you only need a few amplitudes. Examples are circuits made
+  mostly of $X$, \CNOT, and phase gates, or checking one output of a large
+  circuit. Classical arithmetic on quantum registers, made of $X$, \CNOT,
+  and Toffoli gates, would also qualify, but only in a simulator that
+  treats the Toffoli gate as a permutation. qcc does not
+  (\secref{sec:toffoli}). The path sum is also easy to run in parallel:
+  split the walk at the first few splitting gates and give each branch to a
+  different processor.
+\end{itemize}
+
+%=================================================================
+\section{The Toffoli Gate in qcc}
+\label{sec:toffoli}
+
+The number of paths depends not only on the circuit, but also on how its
+gates are broken down into smaller gates. The Toffoli gate (\CCX) is a good
+example. It flips the target qubit if both control qubits are $\one$. It
+maps every basis state to exactly one basis state, so it is a permutation
+gate and should create only one path. qcc, however, records a Toffoli gate as
+five smaller gates. The construction by Sleator and Weinfurter in
+\PY{circuit.ccu} uses the gate $V = \sqrt{X}$:
+\begin{pycode}
+      v = ops.Operator(sqrtm(op))
+      self.cu(i0, idx2, v, name + '^{1/2}')
+      self.cx(i0, i1)
+      self.cu(i1, idx2, v.adjoint(), name + '^t')
+      self.cx(i0, i1)
+      self.cu(i1, idx2, v, name + '^{1/2}')
+\end{pycode}
+For \PY{qc.ccx(0, 1, 2)}, this is the circuit:
+\begin{qcc}
+\lstick{$q_0$} & \ctrl{2} & \ctrl{1} & \qw & \ctrl{1} & \qw & \qw \\
+\lstick{$q_1$} & \qw & \targ{} & \ctrl{1} & \targ{} & \ctrl{1} & \qw \\
+\lstick{$q_2$} & \gate{V} & \qw & \gate{V^\dagger} & \qw & \gate{V} & \qw
+\end{qcc}
+The gate $V$ and its adjoint are
+\[
+V = \frac{1}{2} \bmat 1 + \iu & 1 - \iu \\ 1 - \iu & 1 + \iu \emat, \qquad
+V^\dagger = \frac{1}{2} \bmat 1 - \iu & 1 + \iu \\ 1 + \iu & 1 - \iu \emat.
+\]
+Two $V$ gates in a row make an $X$ gate. With $(1 + \iu)^2 = 2\iu$,
+$(1 - \iu)^2 = -2\iu$, and $(1 + \iu)(1 - \iu) = 2$:
+\[
+V V = \frac{1}{4} \bmat (1 + \iu)^2 + (1 - \iu)^2 & 2 (1 + \iu)(1 - \iu) \\
+                        2 (1 - \iu)(1 + \iu) & (1 - \iu)^2 + (1 + \iu)^2 \emat
+    = \frac{1}{4} \bmat 0 & 4 \\ 4 & 0 \emat = X,
+\]
+and $V^\dagger V = I$. The $V$ gates have only nonzero entries, so each of
+them splits a path, but only if its control bit is 1. Let us follow the
+input $\ket{110}$, both controls on, in the interpreter:
+\begin{pycode}
+>>> qc = circuit.qc('ccx', eager=False)
+>>> qc.reg(3)
+[0, 1, 2]
+>>> qc.ccx(0, 1, 2)
+>>> gates = gates_from_ir(qc.ir, 3)
+>>> [gate[0] for gate in gates]
+['X^{1/2}', 'cx', 'X^t', 'cx', 'X^{1/2}']
+>>> [len(list(paths(gates, x))) for x in range(8)]
+[1, 1, 4, 4, 4, 4, 4, 4]
+>>> print_paths(gates, 3, 0b110)
+  110 -X^{1/2}-> 110 -cx-> 100 -X^t-> 100 -cx-> 110 -X^{1/2}-> 110   weight +0.000+0.500j
+  110 -X^{1/2}-> 110 -cx-> 100 -X^t-> 100 -cx-> 110 -X^{1/2}-> 111   weight +0.500-0.000j
+  110 -X^{1/2}-> 111 -cx-> 101 -X^t-> 101 -cx-> 111 -X^{1/2}-> 110   weight +0.000-0.500j
+  110 -X^{1/2}-> 111 -cx-> 101 -X^t-> 101 -cx-> 111 -X^{1/2}-> 111   weight +0.500+0.000j
+>>> amplitude(gates, 0b110, 0b111)
+(1.0000000447034836-1.4901161193847656e-08j)
+>>> amplitude(gates, 0b110, 0b110)
+(8.94069698276212e-08+2.9802318834981634e-08j)
+\end{pycode}
+qcc names the gate $V$ \PY{X^{1/2}} and its adjoint \PY{X^t}. For the input
+$\ket{110}$, the first $V$ splits the path, because qubit~0 is 1. The first
+\CNOT\ sets qubit~1 to $1 \oplus 1 = 0$, so the $V^\dagger$ gate, controlled
+by qubit~1, does nothing. The second \CNOT\ sets qubit~1 back to 1, and the
+last $V$ splits the paths again. The weights are products of two entries of
+$V$:
+\begin{align*}
+110 \to 110 \to 110: &\quad \frac{1 + \iu}{2} \cdot \frac{1 + \iu}{2}
+  = \frac{2\iu}{4} = \frac{\iu}{2}, \\
+110 \to 110 \to 111: &\quad \frac{1 + \iu}{2} \cdot \frac{1 - \iu}{2}
+  = \frac{2}{4} = \frac{1}{2}, \\
+110 \to 111 \to 110: &\quad \frac{1 - \iu}{2} \cdot \frac{1 - \iu}{2}
+  = \frac{-2\iu}{4} = -\frac{\iu}{2}, \\
+110 \to 111 \to 111: &\quad \frac{1 - \iu}{2} \cdot \frac{1 + \iu}{2}
+  = \frac{2}{4} = \frac{1}{2}.
+\end{align*}
+(We list only the basis states before and after the two $V$ gates.) The two
+paths that end in $\ket{111}$ add up to $\frac{1}{2} + \frac{1}{2} = 1$. The
+two paths that end in $\ket{110}$ cancel: $\frac{\iu}{2} - \frac{\iu}{2} = 0$.
+So the Toffoli gate flips the target qubit, as it should, but the path sum
+has to walk four paths to find this out, and two of them cancel each other.
+The amplitudes in the interpreter are 1 and 0 up to single-precision
+rounding, about $10^{-7}$.
+
+The path counts show the same pattern for the other inputs. The inputs
+$\ket{000}$ and $\ket{001}$ have both controls off, no $V$ gate acts, and
+there is one path. Every other input has four paths: for $\ket{010}$ and
+$\ket{011}$, the $V^\dagger$ and the last $V$ act, for $\ket{100}$ and
+$\ket{101}$, the first $V$ and the $V^\dagger$ act, and for $\ket{110}$ and
+$\ket{111}$, the first and the last $V$ act. For the four inputs with one
+control on, the two gates that act are $V$ and $V^\dagger$, whose product is
+$I$. Two of their four paths cancel, the other two add up to 1, and the
+input comes out unchanged. A circuit with $t$ Toffoli gates can therefore
+have up to $4^t$ times more paths than necessary. A path-sum simulator that
+is serious about speed would treat the five gates of each \PY{CCX} section
+in the IR as a single permutation gate.
+
+%=================================================================
+\section{Beyond the Basic Path Sum}
+\label{sec:beyond}
+
+The path sum in \PY{src/feynman.py} is the textbook version. Simulators that
+are used for research refine it in several ways.
+
+\subsection{Schr\"odinger--Feynman hybrids}
+\label{sec:hybrid}
+
+\citet{markov2018quantum} combine both methods. They split the qubits into
+two halves, $A$ and $B$, and simulate each half with its own state vector of
+$2^{n/2}$ amplitudes. Gates within one half act on that half's state vector.
+A gate between the halves, for example a controlled $Z$ gate between qubit
+$a$ in $A$ and qubit $b$ in $B$, is written as a sum of two terms, each of
+which acts on the halves separately:
+\begin{align*}
+CZ &= \kouters{0}_a \otimes I_b + \kouters{1}_a \otimes Z_b \\
+&= \bmat 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \emat
++ \bmatr 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \emat
+= \bmatr 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \emat.
+\end{align*}
+Choosing one of the two terms for every such gate is like choosing a path.
+With $c$ controlled gates between the halves, there are $2^c$ choices, and
+each one is a circuit in which $A$ and $B$ never interact. Each choice can
+be simulated with two small state vectors. For one choice, the amplitude of
+an output $\ket{y_A y_B}$ is the amplitude of $\ket{y_A}$ in the state
+vector of $A$ times the amplitude of $\ket{y_B}$ in the state vector of
+$B$. The amplitude for the whole circuit is the sum of these products over
+all $2^c$ choices. For 50 qubits, each of the two state vectors has
+$2^{25}$ amplitudes, 256~MiB in single precision, instead of 8~PiB for the
+full state. The $2^c$ choices are independent and run in parallel. Google's
+simulator qsim implements this method as
+qsimh.\footnote{\url{https://github.com/quantumlib/qsim}}
+
+\subsection{Recursive path sums}
+
+The path sum of \equref{eq:path-sum} has one sum over the basis states
+between every pair of neighboring gates. \citet{aaronson2017} use only one
+such sum, over the basis states $z$ in the middle of the circuit:
+\[
+\mel{y}{U_2\, U_1}{x} = \sum_{z} \mel{y}{U_2}{z} \mel{z}{U_1}{x},
+\]
+where $U_1$ is the first half of the circuit and $U_2$ the second half. Each
+of the two amplitudes on the right is computed in the same way, by splitting
+its half of the circuit again, until only single layers of gates are left. A
+layer is a set of gates that act on different qubits, and the depth $d$ of
+a circuit is its number of layers. Savitch's theorem in complexity theory
+uses the same trick to decide with little memory whether a graph has a path
+of length $d$ between two nodes: try every midpoint, and solve both halves
+in the same way. For $n$ qubits and depth $d$, the recursion is $\log_2 d$
+levels deep, and each level only has to remember its current $z$, so the
+memory holds about $\log_2 d$ basis states. Each level sums over $2^n$
+values of $z$ and computes two amplitudes for each of them. For a depth $d$
+that is a power of 2, the recursion therefore computes
+$(2^{n+1})^{\log_2 d} = d^{\,n+1}$ matrix elements of single layers, so its
+run time grows like $d^{\,n+1}$. This is slow, but for deep circuits it can
+be far less than the $2^m$ paths of the basic path sum, because the number
+of splitting gates $m$ can grow like $n \cdot d$.
+
+\subsection{Symbolic path sums}
+
+Instead of walking the paths one by one, we can describe all of them with a
+formula. Each Hadamard gate gets a new variable $x_j \in \{0, 1\}$, the value
+of its qubit after the gate. The matrix element of $H$ from bit $b$ to bit $x$
+is $\frac{1}{\sqrt{2}} (-1)^{b x}$, and the matrix element of $T$ on bit $b$
+is $\omega^{b}$. For our example circuit, the first Hadamard gate turns the
+input bit 0 into $x_1$, the $T$ gate multiplies by $\omega^{x_1}$, the second
+Hadamard gate turns $x_1$ into $x_2$, and the \CNOT\ gate copies $x_2$ into
+qubit~1. The final state is $\ket{x_2 x_2}$. A path therefore ends in
+$\ket{y_0 y_1}$ only if $x_2 = y_0$ and $x_2 = y_1$. For $y_0 \neq y_1$, no
+path ends there, and the amplitude is 0. For $y_0 = y_1$, the variable $x_2$
+must equal $y_0$, and only $x_1$ is left to sum over:
+\[
+\mel{y_0 y_0}{U}{00} = \frac{1}{2} \sum_{x_1 = 0}^{1}
+  (-1)^{0 \cdot x_1}\, \omega^{x_1}\, (-1)^{x_1 y_0}.
+\]
+For $y = 00$, the sum is
+$\frac{1}{2}\bigl(\omega^0 (-1)^0 + \omega^1 (-1)^0\bigr)
+= \frac{1 + \omega}{2}$. For $y = 11$, it is
+$\frac{1}{2}\bigl(\omega^0 (-1)^0 + \omega^1 (-1)^1\bigr)
+= \frac{1 - \omega}{2}$. These are the amplitudes from
+\secref{sec:feynman}. Each term of the sum is one path. For $y = 00$, the
+term with $x_1 = 0$ is path A and the term with $x_1 = 1$ is path C. For
+$y = 11$, they are paths B and D.
+
+The same bookkeeping works for larger circuits. For circuits made of
+Hadamard and Toffoli gates, which can compute anything a quantum computer
+can, an amplitude becomes a count: the number of solutions of a system of
+polynomial equations over the bits $\{0, 1\}$, counted with signs and
+divided by $2^{h/2}$ for $h$ Hadamard gates \citep{dawson2004}. Clifford
+circuits are made of Hadamard, $S$, and \CNOT\ gates. For them, the
+exponents in the sum are quadratic polynomials, with products of at most
+two variables, and such sums can be computed in polynomial time
+\citep{montanaro2016}. This is another way to see why Clifford circuits are
+easy to simulate \citep{Aaronson_2004}.
+
+\subsection{Tensor networks}
+
+Every gate is a small table of numbers, and a circuit connects these tables
+through shared indices, the basis states of the qubits between the gates. Such
+a network of tables is called a tensor network, and computing an amplitude
+means summing over all shared indices. The state vector method does these
+sums one gate at a time, in the order of the circuit, and keeps the $2^n$
+intermediate results. The path sum goes to the other extreme: it keeps no
+intermediate results and enumerates the terms one by one. Many other orders
+are possible, and a good order can be much cheaper than both
+\citep{markov2008}. Tensor networks were used, for example, to simulate
+Google's 53-qubit Sycamore circuits on classical computers
+\citep{pan2021simulating}.
+
+%=================================================================
+\section{Summary}
+\label{sec:summary}
+
+\begin{itemize}
+\item An amplitude $\mel{y}{U}{x}$ of a circuit is a sum over paths, the
+  sequences of basis states $x \to z_1 \to \cdots \to y$ after each gate. The
+  weight of a path is the product of the gate matrix elements along it.
+\item A single-qubit gate changes one bit, so a path has at most two
+  successors per gate. Diagonal and permutation gates keep a single path and
+  only change its weight. Splitting gates, like $H$, can double the number of
+  paths. With $m$ splitting gates, there are at most $2^m$ paths, for any
+  number of qubits.
+\item Paths that end in the same basis state add up as complex numbers. They
+  can reinforce each other or cancel. This is interference.
+\item The state vector method computes the same sum, but it adds up the
+  paths after every gate. It needs memory for $2^n$ amplitudes and time
+  $g \cdot 2^n$. The path sum adds the paths only at the end. It needs memory
+  for at most $m + 1$ stack entries. With evenly spread splitting gates, it
+  takes about $\frac{2g}{m} 2^m$ steps to walk all paths from one start
+  state.
+\item The path sum wins for circuits with many qubits, few splitting gates,
+  and few amplitudes of interest. The state vector wins for typical
+  algorithms, which start with a Hadamard gate on every qubit.
+\item How gates are broken down matters: qcc's Toffoli gate is a
+  permutation, but for six of its eight inputs, its five-gate construction
+  creates four paths, two of which cancel.
+\end{itemize}
+
+%=================================================================
+\begin{thebibliography}{99}
+\providecommand{\natexlab}[1]{#1}
+
+\bibitem[Aaronson and Chen(2017)]{aaronson2017}
+S.~Aaronson and L.~Chen.
+Complexity-theoretic foundations of quantum supremacy experiments.
+In \emph{Proceedings of the 32nd Computational Complexity Conference (CCC)},
+  2017. arXiv:1612.05903 [quant-ph].
+
+\bibitem[Aaronson and Gottesman(2004)]{Aaronson_2004}
+S.~Aaronson and D.~Gottesman.
+Improved simulation of stabilizer circuits.
+\emph{Physical Review A}, 70(5), 2004.
+\doi{10.1103/physreva.70.052328}.
+
+\bibitem[Bernstein and Vazirani(1997)]{bernstein1997}
+E.~Bernstein and U.~Vazirani.
+Quantum complexity theory.
+\emph{SIAM Journal on Computing}, 26(5):1411--1473, 1997.
+\doi{10.1137/S0097539796300921}.
+
+\bibitem[Dawson \etal(2004)]{dawson2004}
+C.~M. Dawson, H.~L. Haselgrove, A.~P. Hines, D.~Mortimer, M.~A. Nielsen, and
+  T.~J. Osborne.
+Quantum computing and polynomial equations over the finite field
+  $\mathbb{Z}_2$, 2004. arXiv:quant-ph/0408129.
+
+\bibitem[Feynman(1948)]{feynman1948}
+R.~P. Feynman.
+Space-time approach to non-relativistic quantum mechanics.
+\emph{Reviews of Modern Physics}, 20(2):367--387, 1948.
+\doi{10.1103/RevModPhys.20.367}.
+
+\bibitem[Frank \etal(2009)]{Frank_2009}
+M.~P. Frank, U.~H. Meyer-Baese, I.~Chiorescu, L.~Oniciuc, and R.~A. van
+  Engelen.
+Space-efficient simulation of quantum computers.
+\emph{Proceedings of the 47th Annual Southeast Regional Conference on --
+  ACM-SE 47}, 2009.
+\doi{10.1145/1566445.1566554}.
+
+\bibitem[Markov and Shi(2008)]{markov2008}
+I.~L. Markov and Y.~Shi.
+Simulating quantum computation by contracting tensor networks.
+\emph{SIAM Journal on Computing}, 2008.
+\doi{10.1137/050644756}.
+
+\bibitem[Markov \etal(2018)]{markov2018quantum}
+I.~L. Markov, A.~Fatima, S.~V. Isakov, and S.~Boixo.
+Quantum supremacy is both closer and farther than it appears, 2018.
+  arXiv:1807.10749v3 [quant-ph].
+
+\bibitem[Montanaro(2016)]{montanaro2016}
+A.~Montanaro.
+Quantum circuits and low-degree polynomials over $\mathbb{F}_2$, 2016.
+  arXiv:1607.08473 [quant-ph].
+
+\bibitem[Pan and Zhang(2021)]{pan2021simulating}
+F.~Pan and P.~Zhang.
+Simulating the Sycamore quantum supremacy circuits, 2021.
+  arXiv:2103.03074v1 [quant-ph].
+
+\bibitem[{Rudiak-Gould}(2006)]{feynman-sim}
+B.~{Rudiak-Gould}.
+The sum-over-histories formulation of quantum computing.
+\emph{arXiv e-prints}, art. quant-ph/0607151, 2006.
+
+\end{thebibliography}
+
+\end{document}

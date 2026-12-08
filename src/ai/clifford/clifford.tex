@@ -1,0 +1,1844 @@
+\documentclass{EngC}
+\usepackage{soul}
+% Simulation of Clifford circuits with stabilizers (Aaronson and
+% Gottesman), explained with small examples and the code in
+% src/clifford.py. The document class
+% EngC.cls is the book's class, copied from ~/qcc-v2. The macros below are
+% borrowed from the book's main.tex and macros.tex.
+%
+% Build (minted calls latexminted, which TeX Live allows in its default
+% restricted shell-escape mode):
+%   latexmk -pdf clifford.tex
+%
+\usepackage{amsthm}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{comment}
+\usepackage{datetime}
+\usepackage{caption}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{nicefrac}
+\usepackage{etoolbox}
+\usepackage{nicematrix}
+\usepackage[numbers,comma]{natbib}
+\setcitestyle{authoryear,open={(},close={)},citesep={,}}
+
+%-----------------------------------------------------------------
+% == Minted - Syntax coloring (as in the book's main.tex) =========
+%-----------------------------------------------------------------
+\usepackage{minted}
+\usemintedstyle{bw}
+
+%-----------------------------------------------------------------
+% == The following is borrowed from the book's macros.tex =========
+%-----------------------------------------------------------------
+\usepackage{tikz}
+\usetikzlibrary{quantikz}
+\usetikzlibrary{shadows.blur}
+\usetikzlibrary{arrows.meta}
+\usetikzlibrary{calc}
+
+\tikzset{
+  thin lines
+}
+\tikzset{
+  slice/.append style={darkgray!90}
+}
+\tikzset{
+  operator/.append style={
+      blur shadow={shadow blur steps=5,shadow xshift=1pt,shadow yshift=-1pt}}
+      }
+\tikzset{
+  circlewc/.append style={
+      blur shadow={fill=white,shadow blur steps=5,shadow xshift=1pt,shadow yshift=-1pt}}
+}
+% This makes the black round dots in cicuit diagrams a little bigger.
+\def\phscale{1.25}
+\tikzset{
+  ophase/.append style={minimum size=4pt},
+}
+
+% Code formatting, based on minted. The book's pycode also sets
+% escapeinside=~~. The Python code in this document uses ~ and | as
+% operators, so the escapes are left out here.
+\def\shiftcodeleft{-10pt}
+\BeforeBeginEnvironment{minted}{\vspace{-5pt}}
+\AfterEndEnvironment{minted}{\vspace{-5pt}}
+\def\framesep{1.6mm}
+\newminted{py}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\footnotesize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+\newminted{text}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\footnotesize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+\setminted[py]{fontfamily=courier}
+\setminted[text]{fontfamily=courier}
+% A smaller variant for program output with long lines.
+\newminted[textcodesmall]{text}{frame=lines,
+  framesep=\framesep,
+  baselinestretch=1.1,
+  fontsize=\scriptsize,
+  fontfamily=courier,
+  breaklines=true,
+  xleftmargin=\shiftcodeleft
+}
+
+% bmatrix shortcuts. This sequence enables adding [r] to pmatrix.
+\makeatletter
+\renewcommand*\env@matrix[1][c]{\hskip -\arraycolsep
+  \let\@ifnextchar\new@ifnextchar
+  \array{*\c@MaxMatrixCols #1}}
+\makeatother
+\def\bmat{\begin{pmatrix}}
+\def\bmatr{\begin{pmatrix}[r]}
+\def\emat{\end{pmatrix}}
+
+\DeclareMathOperator{\re}{Re}
+\DeclareMathOperator{\im}{Im}
+\DeclareMathOperator{\diag}{diag}
+\allowdisplaybreaks
+% The book's text block is narrow; let TeX stretch spaces a little more
+% before it lets inline code stick out into the margin.
+\setlength{\emergencystretch}{2em}
+
+\newcommand{\PY}[1]{\mintinline{text}{#1}}
+\newcommand{\PYL}[1]{%
+  \href{http://www.github.com/qcc4cp/qcc/blob/main/src/#1}{\PY{#1}}%
+}
+\newcommand\CC{C\nolinebreak[4]\hspace{-.05em}\raisebox{.2ex}{\small{++}}}
+\newcommand\CNOT{\textit{CN\hspace{-0.5pt}O\hspace{-0.4pt}T}}
+\newcommand\CCX{{\it C\kern-0.5pt C\kern-0.5ptX}}
+\newcommand\SWAP{\textit{SW\hspace{-.12em}A\kern-0.5ptP}}
+\newcommand{\zero}{\ket{0}}
+\newcommand{\one}{\ket{1}}
+\newcommand{\BigO}[1]{\mathcal{O}\bigl(#1\bigr)}
+\newcommand{\iu}{{i\mkern1mu}}
+\newcommand{\rfrac}[2]{\nicefrac{#1}{#2}}
+\def\rhalf{\rfrac{1}{2}}
+\newcommand\kouters[1]{\ensuremath{|#1\rangle\kern-0.6pt\langle #1|}}
+\newcommand\kouter[2]{\ensuremath{|#1\rangle\kern-0.6pt\langle #2|}}
+\def\etal{et\penalty50\ al.}
+\def\figurename{Figure}
+\def\tablename{Table}
+\def\sectionname{Section}
+\def\eqname{Equation}
+\newcommand{\figref}[1]{\figurename~\ref{#1}}
+\newcommand{\tabref}[1]{\tablename~\ref{#1}}
+\newcommand{\secref}[1]{\sectionname~\ref{#1}}
+\newcommand{\equref}[1]{\eqname~(\ref{#1})}
+\newcommand\dfootnote[1]{.\footnote{#1}}
+\newcommand\cfootnote[1]{,\footnote{#1}}
+\urlstyle{rm}
+
+%% The main environment for circuit diagrams.
+\newenvironment{qcc}
+  { \center%
+    \quantikz[style={phase/.append style={scale=\phscale}}]%
+  }{%
+    \endquantikz%
+    \endcenter%
+  }%
+
+\newcommand{\findcode}[1]{%
+\vspace{0.3cm}
+\begin{minipage}{1.5cm}
+  \hspace{-25pt}
+  \begin{tikzpicture}
+    \node[draw, rounded corners, fill=gray!15, minimum height=1cm, minimum width=1cm,blur shadow={shadow blur steps=5}] {\sffamily\Large PY};
+  \end{tikzpicture}
+  \end{minipage}\hspace{-25pt}
+\begin{minipage}{0.90\textwidth}
+  {\bf Find the code}\hfill\break
+  In file \href{http://www.github.com/qcc4cp/qcc/blob/main/#1}{\PY{#1}}
+\end{minipage}\hfill
+\vspace{0.12cm}%
+}
+
+\hyphenation{Ha-da-mard}
+\hyphenation{con-trolled}
+
+%-----------------------------------------------------------------
+% == Macros for this document =====================================
+%-----------------------------------------------------------------
+% Matrix element <a|G|b>.
+\newcommand{\mel}[3]{\langle #1 | #2 | #3 \rangle}
+\providecommand{\doi}[1]{doi:\href{https://doi.org/#1}{\nolinkurl{#1}}}
+
+
+% Pauli string in text, like XZ.
+\newcommand{\ps}[1]{\mathit{#1}}
+
+\begin{document}
+
+% Title page as in the book's FM.tex.
+\begin{titlepage}
+\title{Simulating Clifford Circuits with Stabilizers}
+\subtitle{Version: \today, \currenttime}
+\author{}
+\maketitle
+\end{titlepage}
+
+\tableofcontents
+
+\chapter{Simulating Clifford Circuits with Stabilizers}
+\label{chap:clifford}
+
+The simulator in qcc stores all $2^n$ amplitudes of an $n$-qubit state. The
+Feynman path sum, described in the chapter \emph{Simulating Quantum Circuits
+with Feynman Paths}, stores almost nothing, but it pays
+for every gate that splits a path. This chapter describes a third method,
+which works only for circuits made of Clifford gates, such as $H$, $S$, and
+\CNOT, but which handles thousands of qubits with ease. Instead of
+amplitudes, it keeps track of $n$ Pauli strings, the stabilizers of the
+state. We develop the method step by step with small examples, with all
+matrices written out, and then walk through its implementation in
+\PY{src/clifford.py}, which follows the tableau algorithm of
+\citet{Aaronson_2004}.
+
+%=================================================================
+\section{Introduction}
+\label{sec:intro}
+
+The Feynman path sum follows basis states through a circuit. Permutation
+gates like $X$ and \CNOT\ and diagonal gates like $T$ send each basis state
+to exactly one basis state, but the Hadamard gate splits a path in two. A
+circuit with $m$ Hadamard gates can have $2^m$ paths. A Clifford circuit can
+contain many Hadamard gates, and then the path sum is hopeless.
+
+Yet Clifford circuits are easy to simulate. This is the Gottesman--Knill
+theorem \citep{gottesman1998}. The trick is to follow something other than
+basis states. A \emph{Pauli string} is a tensor product of the matrices $I$,
+$X$, $Y$, and $Z$, one per qubit, like $X \otimes Z$. A Clifford gate turns
+every Pauli string into exactly one Pauli string, with a plus or minus
+sign. It never splits a Pauli string into several, not even the Hadamard
+gate. And the state of a Clifford circuit is described completely by $n$
+Pauli strings, its \emph{stabilizers}, which take $n^2$ letters to write
+down, instead of $2^n$ amplitudes. For 1,000 qubits, that is a million
+letters instead of $2^{1000} \approx 10^{301}$ amplitudes.
+
+\citet{Aaronson_2004} turned this idea into a fast algorithm and a program
+called CHP, for \CNOT, Hadamard, and phase gate. Their paper is short, but
+it packs a lot into a few lines, especially for measurements. This chapter
+unpacks it:
+\begin{itemize}
+\item \secref{sec:pauli} introduces Pauli matrices and Pauli strings, and how
+  to multiply them.
+\item \secref{sec:stabilizers} explains what it means for a Pauli string to
+  stabilize a state, and why $n$ stabilizers describe an $n$-qubit state.
+\item \secref{sec:clifford} shows how Clifford gates change Pauli strings,
+  with all matrices.
+\item \secref{sec:bell} follows the Bell state through its circuit, both as
+  a state vector and as stabilizers.
+\item \secref{sec:bits} writes Pauli strings as bits, which turns every gate
+  into a few bit operations.
+\item \secref{sec:measure} and \secref{sec:destabilizers} explain
+  measurements, the hardest part of the algorithm, with examples.
+\item \secref{sec:code} walks through the code in \PY{src/clifford.py}.
+\item \secref{sec:perf} measures how fast it is.
+\item \secref{sec:paths} connects the method to the Feynman path sum.
+\end{itemize}
+
+%=================================================================
+\section{Pauli Matrices and Pauli Strings}
+\label{sec:pauli}
+
+\subsection{The four Pauli matrices}
+
+These are the identity and the three Pauli matrices:
+\begin{gather*}
+I = \bmat 1 & 0 \\ 0 & 1 \emat, \qquad
+X = \bmat 0 & 1 \\ 1 & 0 \emat, \\[4pt]
+Y = \bmatr 0 & -\iu \\ \iu & 0 \emat, \qquad
+Z = \bmatr 1 & 0 \\ 0 & -1 \emat.
+\end{gather*}
+Each of them is its own inverse. For example,
+\[
+X X = \bmat 0 & 1 \\ 1 & 0 \emat \bmat 0 & 1 \\ 1 & 0 \emat
+= \bmat 0 \cdot 0 + 1 \cdot 1 & 0 \cdot 1 + 1 \cdot 0 \\
+        1 \cdot 0 + 0 \cdot 1 & 1 \cdot 1 + 0 \cdot 0 \emat
+= \bmat 1 & 0 \\ 0 & 1 \emat = I,
+\]
+and in the same way $Y Y = Z Z = I$. The product of two different matrices
+among $X$, $Y$, and $Z$ is the third one, times $\iu$ or $-\iu$. For example,
+\begin{align*}
+X Y &= \bmat 0 & 1 \\ 1 & 0 \emat \bmatr 0 & -\iu \\ \iu & 0 \emat
+= \bmatr \iu & 0 \\ 0 & -\iu \emat = \iu Z, \\[4pt]
+Y X &= \bmatr 0 & -\iu \\ \iu & 0 \emat \bmat 0 & 1 \\ 1 & 0 \emat
+= \bmatr -\iu & 0 \\ 0 & \iu \emat = -\iu Z.
+\end{align*}
+All products are in \tabref{tab:pauli-products}. The pattern is easy to
+remember: going around the circle $X \to Y \to Z \to X$ gives $+\iu$, going
+backwards gives $-\iu$.
+
+\begin{table}[ht]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}c|cccc@{}}
+$P \cdot Q$ & $Q = I$ & $Q = X$ & $Q = Y$ & $Q = Z$ \\
+\hline
+$P = I$ & $I$ & $X$ & $Y$ & $Z$ \\
+$P = X$ & $X$ & $I$ & $\iu Z$ & $-\iu Y$ \\
+$P = Y$ & $Y$ & $-\iu Z$ & $I$ & $\iu X$ \\
+$P = Z$ & $Z$ & $\iu Y$ & $-\iu X$ & $I$ \\
+\end{tabular}
+\caption{Products of Pauli matrices. Row $P$ times column $Q$.}
+\label{tab:pauli-products}
+\end{table}
+
+Since $XY = \iu Z$ but $YX = -\iu Z$, the order matters: $XY = -YX$. Two
+matrices with $PQ = -QP$ \emph{anticommute}. Two matrices with $PQ = QP$
+\emph{commute}. Each Pauli matrix commutes with itself and with $I$, and
+anticommutes with the two other Pauli matrices.
+
+\subsection{Pauli strings}
+
+A Pauli string on $n$ qubits is a tensor product of $n$ of the matrices $I$,
+$X$, $Y$, and $Z$, possibly with a sign. We write it without the $\otimes$ symbols, with the
+letter for qubit~0 first, as in qcc. For example, $\ps{XZ}$ means
+$X \otimes Z$, the matrix that applies $X$ to qubit~0 and $Z$ to qubit~1:
+\[
+\ps{XZ} = X \otimes Z = \bmat 0 \cdot Z & 1 \cdot Z \\ 1 \cdot Z & 0 \cdot Z \emat
+= \bmatr 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & -1 \\ 1 & 0 & 0 & 0 \\ 0 & -1 & 0 & 0 \emat.
+\]
+Two Pauli strings are multiplied letter by letter, because
+$(A \otimes B)(C \otimes D) = (AC) \otimes (BD)$. For example, with
+$XZ = -\iu Y$ from \tabref{tab:pauli-products}:
+\[
+\ps{XX} \cdot \ps{ZZ} = (X \cdot Z) \otimes (X \cdot Z)
+= (-\iu Y) \otimes (-\iu Y)
+= (-\iu)^2\, Y \otimes Y = -\ps{YY}.
+\]
+Here $(X \cdot Z)$ is a product of two letters on one qubit, not a
+two-qubit string. When the two strings commute, the factors $\iu$ and
+$-\iu$ of the single letters multiply into one sign, as they do here. In
+general they need not: $\ps{XI} \cdot \ps{ZI} = -\iu\,\ps{YI}$.
+Whether two Pauli strings commute is decided the same way, letter by letter.
+Each pair of anticommuting letters contributes a factor $-1$ when we swap the
+order:
+\[
+\ps{ZZ} \cdot \ps{XX} = (Z \cdot X) \otimes (Z \cdot X) = (\iu Y) \otimes (\iu Y)
+= -\ps{YY} = \ps{XX} \cdot \ps{ZZ}.
+\]
+$\ps{XX}$ and $\ps{ZZ}$ have two pairs of anticommuting letters, so the two
+factors of $-1$ cancel, and the strings commute. In general:
+\begin{center}
+\emph{Two Pauli strings commute if they have an even number of positions
+with anticommuting letters, and anticommute if the number is odd.}
+\end{center}
+For example, $\ps{XI}$ and $\ps{ZZ}$ have one such position, qubit~0, so they
+anticommute.
+
+%=================================================================
+\section{Stabilizers}
+\label{sec:stabilizers}
+
+\subsection{States that a Pauli string leaves alone}
+
+A Pauli string $P$ \emph{stabilizes} a state $\ket{\psi}$ if
+$P\ket{\psi} = \ket{\psi}$. In other words, $\ket{\psi}$ is an eigenvector of
+$P$ with eigenvalue $+1$. For a single qubit, each of the six Pauli strings
+$\pm X$, $\pm Y$, $\pm Z$ stabilizes exactly one state, up to a global phase:
+\begin{center}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Stabilizer & State & Check \\
+\midrule
+$+Z$ & $\zero$ & $Z \zero = \zero$ \\
+$-Z$ & $\one$ & $-Z \one = -(-\one) = \one$ \\
+$+X$ & $\ket{+} = \frac{1}{\sqrt{2}}(\zero + \one)$
+  & $X \ket{+} = \frac{1}{\sqrt{2}}(\one + \zero) = \ket{+}$ \\
+$-X$ & $\ket{-} = \frac{1}{\sqrt{2}}(\zero - \one)$
+  & $-X \ket{-} = -\frac{1}{\sqrt{2}}(\one - \zero) = \ket{-}$ \\
+$+Y$ & $\ket{{+}\iu} = \frac{1}{\sqrt{2}}(\zero + \iu\one)$
+  & $Y \ket{{+}\iu} = \frac{1}{\sqrt{2}}(\iu\one + \iu \cdot (-\iu)\zero)
+     = \ket{{+}\iu}$ \\
+$-Y$ & $\ket{{-}\iu} = \frac{1}{\sqrt{2}}(\zero - \iu\one)$
+  & $-Y \ket{{-}\iu} = -\frac{1}{\sqrt{2}}(\iu\one - \iu \cdot (-\iu)\zero)
+     = \ket{{-}\iu}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+For the checks, we used $X\zero = \one$, $X\one = \zero$, $Y\zero = \iu\one$,
+$Y\one = -\iu\zero$, $Z\zero = \zero$, and $Z\one = -\one$, which are the
+columns of the matrices.
+
+\subsection{The Bell state}
+
+The Bell state $\ket{\Phi^+} = \frac{1}{\sqrt{2}}(\ket{00} + \ket{11})$ is
+stabilized by $\ps{XX}$ and by $\ps{ZZ}$:
+\begin{align*}
+\ps{XX}\,\ket{\Phi^+} &= \bmat 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \\
+                               0 & 1 & 0 & 0 \\ 1 & 0 & 0 & 0 \emat
+  \frac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 0 \\ 1 \emat
+  = \frac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 0 \\ 1 \emat, \\[4pt]
+\ps{ZZ}\,\ket{\Phi^+} &= \bmatr 1 & 0 & 0 & 0 \\ 0 & -1 & 0 & 0 \\
+                               0 & 0 & -1 & 0 \\ 0 & 0 & 0 & 1 \emat
+  \frac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 0 \\ 1 \emat
+  = \frac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 0 \\ 1 \emat.
+\end{align*}
+In words: $\ps{XX}$ flips both bits, which swaps $\ket{00}$ and $\ket{11}$.
+$\ps{ZZ}$ multiplies each basis state by $(-1)^{\text{number of ones}}$, which
+is $+1$ for both $\ket{00}$ and $\ket{11}$.
+
+If two Pauli strings stabilize a state, so does their product:
+$PQ\ket{\psi} = P\ket{\psi} = \ket{\psi}$. So $\ps{XX} \cdot \ps{ZZ} =
+-\ps{YY}$ also stabilizes the Bell state, and so does
+$\ps{XX} \cdot \ps{XX} = \ps{II}$, trivially. The four strings
+$\{\ps{II}, \ps{XX}, -\ps{YY}, \ps{ZZ}\}$ are the \emph{stabilizer group} of
+the Bell state. We only need to keep the two \emph{generators} $\ps{XX}$ and
+$\ps{ZZ}$, because all the others are their products.
+
+\subsection{Why \texorpdfstring{$n$}{n} stabilizers determine the state}
+
+The matrix $\frac{1}{2}(I + P)$ keeps the part of a state that $P$ leaves
+alone and removes the rest. It is a \emph{projector}. Here $I$ is the
+$2^n \times 2^n$ identity, which as a Pauli string is $\ps{II\ldots I}$. For
+the two stabilizers of the Bell state:
+\begin{align*}
+\tfrac{1}{2}(I + \ps{ZZ}) &= \bmat 1 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\
+                                   0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 \emat, &
+\tfrac{1}{2}(I + \ps{XX}) &= \frac{1}{2}
+  \bmat 1 & 0 & 0 & 1 \\ 0 & 1 & 1 & 0 \\ 0 & 1 & 1 & 0 \\ 1 & 0 & 0 & 1 \emat.
+\end{align*}
+The first one keeps the states $\ket{00}$ and $\ket{11}$, a two-dimensional
+space. The second one keeps $\frac{1}{\sqrt{2}}(\ket{00} + \ket{11})$ and
+$\frac{1}{\sqrt{2}}(\ket{01} + \ket{10})$, another two-dimensional space.
+Both together leave only one state:
+\[
+\tfrac{1}{2}(I + \ps{ZZ}) \cdot \tfrac{1}{2}(I + \ps{XX})
+= \frac{1}{2} \bmat 1 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \\
+                    0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 1 \emat
+= \ket{\Phi^+}\bra{\Phi^+}.
+\]
+Each stabilizer cuts the space of possible states in half: from 4 dimensions
+to 2, and then to 1. In general, $n$ independent, commuting Pauli strings
+cut the $2^n$ dimensions of $n$ qubits down to a single state.
+\emph{Independent} means that no product of some of them equals another one,
+and that no such product equals $-\ps{II\ldots I}$. Without the second
+condition there is no state left: $\ps{ZI}$ and $-\ps{ZI}$ commute, and
+neither is a product of the other, but their projectors multiply to 0. A
+state that can be described like this is a \emph{stabilizer state}. All
+states that a
+Clifford circuit produces from $\ket{00\ldots0}$ are stabilizer states.
+
+%=================================================================
+\section{Clifford Gates}
+\label{sec:clifford}
+
+\subsection{Gates change stabilizers}
+
+Suppose $P$ stabilizes $\ket{\psi}$, and we apply a gate $C$. Which Pauli
+string stabilizes the new state $C\ket{\psi}$? Since $C^\dagger C = I$, we can
+insert $C^\dagger C$ in front of $\ket{\psi}$:
+\[
+\bigl(C P C^\dagger\bigr)\, C\ket{\psi} = C P \bigl(C^\dagger C\bigr)
+\ket{\psi} = C P \ket{\psi} = C \ket{\psi}.
+\]
+So $C P C^\dagger$ stabilizes $C\ket{\psi}$. The matrix $C P C^\dagger$ is
+called the \emph{conjugate} of $P$ by $C$. A gate $C$ is a \emph{Clifford
+gate} if it turns every Pauli string into a Pauli string, possibly with a
+minus sign. Then we can follow the stabilizers through a circuit, gate by
+gate, without ever looking at the state vector. The Clifford gates are all
+gates that can be built from $H$, $S$, and \CNOT, up to a global phase. This
+includes $X$, $Y$, $Z$, $S^\dagger$, the controlled $Z$ gate, and the
+\SWAP\ gate.
+
+To know what a Clifford gate does to every Pauli string, it is enough to know
+what it does to $X$ and to $Z$ on each of its qubits. The reason is that
+conjugation turns a product into the product of the conjugates. For any two
+matrices $P$ and $Q$, insert $C^\dagger C = I$ between them:
+\[
+C\, (P Q)\, C^\dagger = C P \bigl(C^\dagger C\bigr) Q C^\dagger
+= \bigl(C P C^\dagger\bigr) \bigl(C Q C^\dagger\bigr),
+\]
+and the same insertion works for a product of any length. Every Pauli string
+is such a product of single-qubit $X$'s and $Z$'s, times a factor $\pm 1$ or
+$\pm\iu$ that passes through the conjugation untouched. For example,
+$\ps{YX} = \iu\, \ps{XI} \cdot \ps{ZI} \cdot \ps{IX}$. On one qubit, $I$
+stays $I$ under every conjugation, and the one remaining letter is $Y$:
+\tabref{tab:pauli-products} gives $X Z = -\iu Y$, hence $Y = \iu X Z$. With
+the rule above,
+\[
+C Y C^\dagger = \iu\, C X Z C^\dagger
+= \iu\, \bigl(C X C^\dagger\bigr) \bigl(C Z C^\dagger\bigr).
+\]
+
+\subsection{The Hadamard gate}
+
+With $H^\dagger = H$, we compute the conjugate of $X$ in two steps:
+\begin{align*}
+H X &= \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ 1 & -1 \emat
+       \bmat 0 & 1 \\ 1 & 0 \emat
+     = \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ -1 & 1 \emat, \\[4pt]
+H X H^\dagger &= \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ -1 & 1 \emat
+       \frac{1}{\sqrt{2}} \bmatr 1 & 1 \\ 1 & -1 \emat
+     = \frac{1}{2} \bmatr 2 & 0 \\ 0 & -2 \emat = Z.
+\end{align*}
+In the same way, $H Z H^\dagger = X$. For $Y$, we use the rule above:
+$H Y H^\dagger = \iu\, (H X H^\dagger)(H Z H^\dagger) = \iu\, Z X
+= \iu \cdot \iu Y = -Y$. So the Hadamard gate swaps $X$ and $Z$ and flips the
+sign of $Y$:
+\[
+H:\qquad X \to Z, \qquad Y \to -Y, \qquad Z \to X.
+\]
+
+\subsection{The phase gate}
+
+The phase gate is $S = \bmat 1 & 0 \\ 0 & \iu \emat$, with
+$S^\dagger = \bmatr 1 & 0 \\ 0 & -\iu \emat$:
+\[
+S X S^\dagger = \bmat 1 & 0 \\ 0 & \iu \emat \bmat 0 & 1 \\ 1 & 0 \emat
+\bmatr 1 & 0 \\ 0 & -\iu \emat
+= \bmat 0 & 1 \\ \iu & 0 \emat \bmatr 1 & 0 \\ 0 & -\iu \emat
+= \bmatr 0 & -\iu \\ \iu & 0 \emat = Y.
+\]
+$S$ and $Z$ are both diagonal, and diagonal matrices commute, so
+$S Z S^\dagger = Z S S^\dagger = Z$. For $Y$:
+$S Y S^\dagger = \iu\, (S X S^\dagger)(S Z S^\dagger) = \iu\, Y Z
+= \iu \cdot \iu X = -X$. So
+\[
+S:\qquad X \to Y, \qquad Y \to -X, \qquad Z \to Z.
+\]
+
+\subsection{The Pauli gates}
+
+A Pauli matrix conjugated by itself stays the same, and a Pauli matrix
+conjugated by another Pauli matrix gets a minus sign, because they
+anticommute: $X Z X^\dagger = X Z X = -Z X X = -Z$. So the gates $X$, $Y$,
+and $Z$ only change signs:
+\begin{align*}
+X &: \quad X \to X, \quad Y \to -Y, \quad Z \to -Z, \\
+Y &: \quad X \to -X, \quad Y \to Y, \quad Z \to -Z, \\
+Z &: \quad X \to -X, \quad Y \to -Y, \quad Z \to Z.
+\end{align*}
+
+\subsection{The \texorpdfstring{\CNOT}{CNOT} gate}
+
+The \CNOT\ gate with control qubit~0 and target qubit~1 is its own inverse.
+Here is the conjugate of $\ps{XI}$, with all matrices:
+\begin{align*}
+\CNOT \cdot \ps{XI} &=
+\bmat 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \emat
+\bmat 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \emat
+= \bmat 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 1 & 0 & 0 \\ 1 & 0 & 0 & 0 \emat,
+\\[4pt]
+\CNOT \cdot \ps{XI} \cdot \CNOT &=
+\bmat 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 1 & 0 & 0 \\ 1 & 0 & 0 & 0 \emat
+\bmat 1 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \emat
+= \bmat 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \\ 0 & 1 & 0 & 0 \\ 1 & 0 & 0 & 0 \emat
+= \ps{XX}.
+\end{align*}
+Multiplying with \CNOT\ from the left swaps the rows labelled $\ket{10}$ and
+$\ket{11}$, that is rows 2 and 3 counting from 0, and from the right it swaps
+the matching columns. There is also a short way to see this. On a basis
+state, \CNOT\ maps $\ket{a\,b}$ to $\ket{a,\, a \oplus b}$, where $\oplus$ is
+addition modulo 2. Applying \CNOT, then $\ps{XI}$, then \CNOT\ gives
+\[
+\ket{a\,b} \to \ket{a,\, a \oplus b} \to \ket{1 \oplus a,\, a \oplus b}
+\to \ket{1 \oplus a,\, 1 \oplus a \oplus a \oplus b}
+= \ket{1 \oplus a,\, 1 \oplus b}.
+\]
+Both bits are flipped, which is what $\ps{XX}$ does. In words: an $X$ on the
+control spreads to the target. A $Z$ on the target spreads to the control in
+the same way, but with signs instead of flips:
+\[
+\ket{a\,b} \to \ket{a,\, a \oplus b} \to (-1)^{a \oplus b}\ket{a,\, a \oplus b}
+\to (-1)^{a \oplus b}\ket{a\,b},
+\]
+which is what $\ps{ZZ}$ does, so $\ps{IZ} \to \ps{ZZ}$. Finally $\ps{ZI}$
+and $\ps{IX}$ stay as they are. These four rules determine the images of all
+16 two-letter Pauli
+strings, because every string is a product of $\ps{XI}$, $\ps{IX}$,
+$\ps{ZI}$, and $\ps{IZ}$, up to a factor of $\pm 1$ or $\pm\iu$.
+For example, $\ps{XZ} = \ps{XI} \cdot \ps{IZ}$, and so
+\[
+\ps{XZ} \to \ps{XX} \cdot \ps{ZZ} = (X \cdot Z) \otimes (X \cdot Z)
+= (-\iu Y) \otimes (-\iu Y) = -\ps{YY}.
+\]
+\tabref{tab:cnot} lists all of them. Only two of the 16 images get a minus
+sign, $\ps{XZ} \to -\ps{YY}$ and $\ps{YY} \to -\ps{XZ}$.
+
+\begin{table}[ht]
+\centering
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}llll@{}}
+\toprule
+$\ps{II} \to \ps{II}$ & $\ps{IX} \to \ps{IX}$ & $\ps{IY} \to \ps{ZY}$
+  & $\ps{IZ} \to \ps{ZZ}$ \\
+$\ps{XI} \to \ps{XX}$ & $\ps{XX} \to \ps{XI}$ & $\ps{XY} \to \ps{YZ}$
+  & $\ps{XZ} \to -\ps{YY}$ \\
+$\ps{YI} \to \ps{YX}$ & $\ps{YX} \to \ps{YI}$ & $\ps{YY} \to -\ps{XZ}$
+  & $\ps{YZ} \to \ps{XY}$ \\
+$\ps{ZI} \to \ps{ZI}$ & $\ps{ZX} \to \ps{ZX}$ & $\ps{ZY} \to \ps{IY}$
+  & $\ps{ZZ} \to \ps{IZ}$ \\
+\bottomrule
+\end{tabular}
+\caption{How the \CNOT\ gate with control qubit~0 and target qubit~1 changes
+the 16 two-letter Pauli strings.}
+\label{tab:cnot}
+\end{table}
+
+\subsection{A gate that is not a Clifford gate}
+
+The $T$ gate is $T = \bmat 1 & 0 \\ 0 & \omega \emat$ with
+$\omega = e^{\iu\pi/4} = \frac{1 + \iu}{\sqrt{2}}$. Its conjugate of $X$ is
+\begin{align*}
+T X T^\dagger &= \bmat 1 & 0 \\ 0 & \omega \emat \bmat 0 & 1 \\ 1 & 0 \emat
+  \bmat 1 & 0 \\ 0 & \overline{\omega} \emat
+  = \bmat 0 & \overline{\omega} \\ \omega & 0 \emat \\[4pt]
+&= \frac{1}{\sqrt{2}} \bmat 0 & 1 - \iu \\ 1 + \iu & 0 \emat
+  = \frac{1}{\sqrt{2}} \bigl( X + Y \bigr).
+\end{align*}
+This is a sum of two Pauli strings, not a single one. A stabilizer simulator
+cannot follow it, and $T$ is not a Clifford gate. We come back to this in
+\secref{sec:paths}.
+
+%=================================================================
+\section{The Bell State, Twice}
+\label{sec:bell}
+
+We now follow the circuit that makes the Bell state, with both methods:
+\begin{qcc}
+\lstick{$q_0 = \zero$} \slice{$\psi_0$} & \gate{H} \slice{$\psi_1$} & \qw & \ctrl{1} \slice{$\psi_2$} & \qw & \qw \\
+\lstick{$q_1 = \zero$} & \qw & \qw & \targ{} & \qw & \qw
+\end{qcc}
+\begin{itemize}
+\item \textbf{State vector.} The state starts as
+  $\ket{\psi_0} = \ket{00} = (1, 0, 0, 0)^T$. The Hadamard gate on qubit~0
+  makes $\ket{\psi_1} = \frac{1}{\sqrt{2}}(\ket{00} + \ket{10})$, and the
+  \CNOT\ gate makes
+  $\ket{\psi_2} = \frac{1}{\sqrt{2}}(\ket{00} + \ket{11})$.
+\item \textbf{Stabilizers.} $\ket{00}$ is stabilized by $\ps{ZI}$ and
+  $\ps{IZ}$: $Z$ on either qubit leaves $\zero$ alone. The Hadamard gate on
+  qubit~0 changes $Z$ to $X$ on qubit~0, so $\ps{ZI} \to \ps{XI}$, and
+  $\ps{IZ}$ stays. The \CNOT\ gate changes $\ps{XI} \to \ps{XX}$ and
+  $\ps{IZ} \to \ps{ZZ}$ (\tabref{tab:cnot}).
+\end{itemize}
+Side by side:
+\begin{center}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{@{}lll@{}}
+\toprule
+& State vector & Stabilizers \\
+\midrule
+$\ket{\psi_0}$ & $\ket{00}$ & $\ps{ZI}$, $\ps{IZ}$ \\
+$\ket{\psi_1}$ & $\frac{1}{\sqrt{2}}(\ket{00} + \ket{10})$
+  & $\ps{XI}$, $\ps{IZ}$ \\
+$\ket{\psi_2}$ & $\frac{1}{\sqrt{2}}(\ket{00} + \ket{11})$
+  & $\ps{XX}$, $\ps{ZZ}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+We can check the middle row: $\ps{XI}$ flips qubit~0, which swaps $\ket{00}$
+and $\ket{10}$ and leaves $\ket{\psi_1}$ unchanged, and $\ps{IZ}$ multiplies
+both $\ket{00}$ and $\ket{10}$ by $+1$, because qubit~1 is 0 in both. The
+last row has the two stabilizers of the Bell state from
+\secref{sec:stabilizers}.
+
+The state vector needs $2^n$ complex numbers, here 4. The stabilizers need
+$n$ Pauli strings of $n$ letters each, here 2 strings of 2 letters. For
+two qubits, this is no saving. For 1,000 qubits, it is the million letters
+against the $2^{1000}$ amplitudes of the introduction.
+
+%=================================================================
+\section{Pauli Strings as Bits}
+\label{sec:bits}
+
+\subsection{Two bits per letter}
+
+A computer handles bits better than letters. We write each letter as two
+bits, $x$ and $z$:
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+Letter & $x$ & $z$ & Meaning \\
+\midrule
+$I$ & 0 & 0 & no $X$, no $Z$ \\
+$X$ & 1 & 0 & an $X$ \\
+$Z$ & 0 & 1 & a $Z$ \\
+$Y$ & 1 & 1 & both, which we agree to read as $Y$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The last row makes sense because $Y = \iu X Z$: a $Y$ is an $X$ and a $Z$
+together, up to the factor $\iu$. A Pauli string of $n$ letters becomes two
+bit strings of $n$ bits and one sign bit $r$, which is 0 for $+$ and 1 for
+$-$. As in qcc, qubit~0 is the most significant bit. For example:
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Pauli string & $x$ & $z$ & $r$ \\
+\midrule
+$+\ps{XX}$ & $11 = 3$ & $00 = 0$ & 0 \\
+$+\ps{ZZ}$ & $00 = 0$ & $11 = 3$ & 0 \\
+$-\ps{YY}$ & $11 = 3$ & $11 = 3$ & 1 \\
+$+\ps{XZ}$ & $10 = 2$ & $01 = 1$ & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Gates as bit operations}
+
+We write $x_a$ and $z_a$ for the bits of qubit $a$. The rules of
+\secref{sec:clifford} become bit operations:
+\begin{itemize}
+\item \textbf{Hadamard on qubit $a$}: swap $x_a$ and $z_a$, which turns $X$
+  into $Z$ and $Z$ into $X$, and keeps $Y$. If $x_a = z_a = 1$, the letter is
+  a $Y$, and the sign flips.
+\item \textbf{Phase gate on qubit $a$}: if $x_a = 1$, flip $z_a$. This turns
+  $X = (1, 0)$ into $Y = (1, 1)$ and $Y$ into $X$. If $x_a = z_a = 1$ before,
+  the letter was a $Y$, which becomes $-X$, and the sign flips.
+\item \textbf{$X$, $Y$, $Z$ on qubit $a$}: only the sign changes. The $X$
+  gate flips the sign if $z_a = 1$ (for $Y$ and $Z$), the $Z$ gate if
+  $x_a = 1$ (for $X$ and $Y$), and the $Y$ gate if $x_a \neq z_a$ (for $X$
+  and $Z$).
+\item \textbf{\CNOT\ with control $a$ and target $b$}: if $x_a = 1$, flip
+  $x_b$ (an $X$ on the control spreads to the target). If $z_b = 1$, flip
+  $z_a$ (a $Z$ on the target spreads to the control). The sign flips in the
+  two cases of \tabref{tab:cnot}, $\ps{XZ} \to -\ps{YY}$ and
+  $\ps{YY} \to -\ps{XZ}$. In bits, these are exactly the cases with
+  $x_a = 1$, $z_b = 1$, and $x_b = z_a$.
+\end{itemize}
+For example, the \CNOT\ gate on $\ps{XZ}$: its bits are $x = (x_a, x_b) =
+(1, 0)$ and $z = (z_a, z_b) = (0, 1)$. Since $x_a = 1$, $z_b = 1$, and
+$x_b = z_a = 0$, the sign flips. Since $x_a = 1$, $x_b$ flips to 1. Since
+$z_b = 1$, $z_a$ flips to 1. The result has $x = (1, 1)$, $z = (1, 1)$, and
+$r = 1$, which is $-\ps{YY}$.
+
+Each gate changes one or two bits in each Pauli string. For $n$ stabilizers,
+that is about $n$ bit operations per gate, compared with $2^n$ amplitude
+updates for the state vector.
+
+\subsection{Commuting, in bits}
+
+By \secref{sec:pauli}, two letters anticommute if they are different and
+neither of them is $I$. In bits, letter $(x_1, z_1)$ and letter $(x_2, z_2)$
+anticommute exactly if $x_1 z_2 \oplus z_1 x_2 = 1$:
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}lcl@{}}
+\toprule
+Letters & $x_1 z_2 \oplus z_1 x_2$ & \\
+\midrule
+$X$, $Z$ & $1 \cdot 1 \oplus 0 \cdot 0 = 1$ & anticommute \\
+$X$, $Y$ & $1 \cdot 1 \oplus 0 \cdot 1 = 1$ & anticommute \\
+$Y$, $Z$ & $1 \cdot 1 \oplus 1 \cdot 0 = 1$ & anticommute \\
+$Y$, $Y$ & $1 \cdot 1 \oplus 1 \cdot 1 = 0$ & commute \\
+$X$, $I$ & $1 \cdot 0 \oplus 0 \cdot 0 = 0$ & commute \\
+\bottomrule
+\end{tabular}
+\end{center}
+Two Pauli strings commute if this is 1 for an even number of qubits.
+
+\subsection{Multiplying, in bits}
+
+The letter of a product is the exclusive or of the bits:
+$X \cdot Z = -\iu Y$, and $(1, 0) \oplus (0, 1) = (1, 1)$, which is $Y$. Only
+the factor $\pm\iu$ needs care. By \tabref{tab:pauli-products}, it is $+\iu$
+for $XY$, $YZ$, and $ZX$, and $-\iu$ for $YX$, $ZY$, and $XZ$. For a whole
+string, we count the positions with $+\iu$ and the positions with $-\iu$. The
+product picks up $\iu^{\text{plus} - \text{minus}}$, together with the signs
+$(-1)^{r_1} (-1)^{r_2}$ of the two strings. For two commuting strings, this
+is always $+1$ or $-1$. For example, $\ps{XX} \cdot \ps{ZZ}$ has two
+positions with $XZ$, each worth $-\iu$, so the product is
+$(-\iu)^2\, \ps{YY} = -\ps{YY}$.
+
+\citet{Aaronson_2004} write this count with a function $g$ that returns the
+exponent of $\iu$ for a pair of letters, $+1$, $-1$, or 0 for the pairs
+listed above. Their procedure \emph{rowsum} computes
+$2 r_1 + 2 r_2 + \sum_j g(\ldots)$ modulo 4, which is 0 for a plus sign and
+2 for a minus sign. All strings that the algorithm multiplies commute, so
+the result is always 0 or 2, never 1 or 3.
+
+%=================================================================
+\section{Measurement}
+\label{sec:measure}
+
+\subsection{Two cases}
+
+Measuring qubit $a$ in the computational basis is the same as measuring the
+Pauli string $Z_a$, which has a $Z$ on qubit $a$ and $I$ everywhere else.
+Outcome 0 means eigenvalue $+1$ of $Z_a$, outcome 1 eigenvalue $-1$. For a
+stabilizer state, there are only two cases, and the stabilizers tell us which
+one we are in:
+\begin{itemize}
+\item \textbf{Some stabilizer anticommutes with $Z_a$.} Then the outcome is
+  random, 0 or 1 with probability $\frac{1}{2}$ each.
+\item \textbf{All stabilizers commute with $Z_a$.} Then the outcome is
+  certain.
+\end{itemize}
+A stabilizer anticommutes with $Z_a$ exactly if it has an $X$ or a $Y$ on
+qubit $a$, which in bits means $x_a = 1$. For the Bell state with
+stabilizers $\ps{XX}$ and $\ps{ZZ}$, measuring qubit~0 is random, because
+$\ps{XX}$ has an $X$ on qubit~0.
+
+\subsection{Why the outcome is random}
+
+Let $S$ be a stabilizer that anticommutes with $Z_a$, so
+$S \ket{\psi} = \ket{\psi}$ and $Z_a S = -S Z_a$. The probability of
+outcome 0 is
+\[
+P(0) = \bra{\psi} \tfrac{1}{2}(I + Z_a) \ket{\psi}
+= \tfrac{1}{2} + \tfrac{1}{2} \mel{\psi}{Z_a}{\psi}.
+\]
+The expectation value $\mel{\psi}{Z_a}{\psi}$ is 0, because we can put $S$
+next to $\ket{\psi}$ and move it through $Z_a$ to $\bra{\psi}$:
+\[
+\mel{\psi}{Z_a}{\psi} = \mel{\psi}{Z_a S}{\psi}
+= -\mel{\psi}{S Z_a}{\psi} = -\mel{\psi}{Z_a}{\psi}.
+\]
+The last step uses $\bra{\psi} S = \bra{\psi}$, which holds because $S$ is
+Hermitian and $S \ket{\psi} = \ket{\psi}$. A number that equals its own
+negative is 0, so $P(0) = \frac{1}{2}$. For the Bell state, this says that
+qubit~0 is 0 or 1 with probability $\frac{1}{2}$ each.
+
+\subsection{The state after a random outcome}
+
+After the measurement with outcome $b$, the state is stabilized by
+$(-1)^b Z_a$: $+Z_a$ for outcome 0 and $-Z_a$ for outcome 1. The stabilizers
+that anticommute with $Z_a$ no longer stabilize the state, and we have to
+replace them. Let $F$ be the first of them. Then:
+\begin{enumerate}
+\item Every \emph{other} stabilizer $S$ that anticommutes with $Z_a$ is
+  replaced by $S F$. The product still stabilizes the old state, and it
+  commutes with $Z_a$, because each of the two factors contributes a minus
+  sign when we move $Z_a$ past it:
+  $Z_a S F = (-1)^2 S F Z_a = S F Z_a$.
+\item $F$ is replaced by $(-1)^b Z_a$.
+\end{enumerate}
+Now all stabilizers commute with $Z_a$, they are still independent, and
+they all stabilize the new state. For the Bell state, $F = \ps{XX}$, and
+$\ps{ZZ}$ commutes with $Z_0 = \ps{ZI}$, so it stays. With outcome 0, the
+stabilizers become $\ps{ZI}$ and $\ps{ZZ}$, which stabilize $\ket{00}$. With
+outcome 1, they become $-\ps{ZI}$ and $\ps{ZZ}$, which stabilize $\ket{11}$.
+Measuring one qubit of the Bell state fixes the other one.
+
+\subsection{Certain outcomes}
+
+If all stabilizers commute with $Z_a$, then $Z_a$ or $-Z_a$ is in the
+stabilizer group, that is, a product of stabilizers. (Here is the count.
+Ignoring signs, there are $4^n$ Pauli strings, and each of the $n$
+stabilizers splits them in half: half commute with it, half anticommute. So
+only $4^n / 2^n = 2^n$ strings commute with all $n$ stabilizers, and the
+$2^n$ products of stabilizers are already that many.) If $+Z_a$ is the
+product, the state is stabilized by $Z_a$, and the
+outcome is 0. If $-Z_a$ is the product, the outcome is 1.
+
+For example, after measuring qubit~0 of the Bell state with outcome 0, the
+stabilizers are $\ps{ZI}$ and $\ps{ZZ}$. Measuring qubit~1 means measuring
+$Z_1 = \ps{IZ}$. It commutes with both stabilizers, and indeed
+$\ps{ZI} \cdot \ps{ZZ} = (Z \cdot Z) \otimes (I \cdot Z) = \ps{IZ}$, with
+sign $+$. So the
+outcome is 0, as it must be.
+
+The hard part is to find the product. In this example, we saw it at a
+glance. In general, we have to figure out which of the $n$ stabilizers to
+multiply. This is a system of linear equations over bits, and solving it
+takes about $n^3$ steps. The destabilizers of the next section make it
+faster.
+
+%=================================================================
+\section{Destabilizers}
+\label{sec:destabilizers}
+
+\subsection{The idea}
+
+\citet{Aaronson_2004} keep $n$ more Pauli strings next to the $n$
+stabilizers $S_1, \ldots, S_n$. These \emph{destabilizers}
+$D_1, \ldots, D_n$ are chosen so that
+\begin{itemize}
+\item $D_i$ anticommutes with $S_i$,
+\item $D_i$ commutes with all other stabilizers $S_j$, $j \neq i$, and
+\item the destabilizers commute with each other.
+\end{itemize}
+Think of $D_i$ as a key that fits only lock $S_i$. Now suppose
+$Z_a = \pm S_{i_1} S_{i_2} \cdots S_{i_k}$ is a product of some stabilizers.
+Which ones? Take any destabilizer $D_j$ and ask whether it anticommutes with
+$Z_a$. It anticommutes with the factor $S_j$ if $S_j$ is part of the product,
+and it commutes with all other factors. So:
+\begin{center}
+\emph{$S_j$ is part of the product exactly if $D_j$ anticommutes with $Z_a$,
+that is, if $D_j$ has an $X$ or a $Y$ on qubit $a$.}
+\end{center}
+The destabilizers tell us directly which stabilizers to multiply. No system
+of equations needs to be solved, and a certain measurement takes about $n$
+multiplications of Pauli strings.
+
+For the start state $\ket{00\ldots0}$, the stabilizers are the strings $Z_i$,
+and the destabilizers are the strings $X_i$, which have an $X$ on qubit $i$
+and $I$ elsewhere. $X_i$ anticommutes with $Z_i$ and commutes with all
+$Z_j$ for $j \neq i$. Gates change the destabilizers with the same rules as
+the stabilizers. Conjugation keeps the three properties above, because
+$C P C^\dagger$ and $C Q C^\dagger$ commute exactly if $P$ and $Q$ commute.
+Together, the destabilizers and stabilizers form the \emph{tableau}, $2n$
+Pauli strings with $2n$ bits and a sign each. We number its rows from 0 to
+$2n - 1$, destabilizers first, as the code does: rows 0 to $n-1$ hold
+$D_1, \ldots, D_n$ and rows $n$ to $2n-1$ hold $S_1, \ldots, S_n$. From here
+on, $p$ is a row number.
+
+A random measurement of qubit $a$, as described in \secref{sec:measure},
+also has to keep the destabilizers in order. Let row $p$ be the first
+stabilizer row with an $X$ or $Y$ on qubit $a$. Then every other row with an
+$X$ or $Y$ on qubit $a$, destabilizer or stabilizer, is multiplied by row
+$p$. This makes all of them commute with $Z_a$. The three properties of the
+destabilizers survive these multiplications; the test in \secref{sec:code}
+checks them after every measurement. Row $p-n$,
+the destabilizer of row $p$, is left out: it anticommutes with row $p$, so
+the product would not even be a Pauli string with a sign, and the next step
+overwrites it anyway. That step is the one from \secref{sec:measure}: the
+old row $p$ becomes row $p-n$, the new destabilizer, and row $p$ becomes
+$(-1)^b Z_a$.
+
+\subsection{The Bell state with destabilizers}
+
+\tabref{tab:bell-tableau} shows the tableau for the Bell state circuit,
+followed by two measurements. The Hadamard gate changes destabilizer
+$\ps{XI}$ to $\ps{ZI}$, and the \CNOT\ gate leaves $\ps{ZI}$ and $\ps{IX}$
+alone. In the line after the \CNOT\ gate, $\ps{ZI}$ anticommutes with
+$\ps{XX}$ and commutes with $\ps{ZZ}$, and $\ps{IX}$ commutes with $\ps{XX}$
+and anticommutes with $\ps{ZZ}$, as required.
+
+\begin{table}[ht]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Step & Destabilizers $D_1, D_2$ (rows 0, 1) & Stabilizers $S_1, S_2$ (rows 2, 3) \\
+\midrule
+Start, $\ket{00}$ & $\ps{XI}$, $\ps{IX}$ & $\ps{ZI}$, $\ps{IZ}$ \\
+After $H$ on qubit 0 & $\ps{ZI}$, $\ps{IX}$ & $\ps{XI}$, $\ps{IZ}$ \\
+After \CNOT\ & $\ps{ZI}$, $\ps{IX}$ & $\ps{XX}$, $\ps{ZZ}$ \\
+Measure qubit 0, outcome 0 & $\ps{XX}$, $\ps{IX}$ & $\ps{ZI}$, $\ps{ZZ}$ \\
+Measure qubit 1, outcome 0 & $\ps{XX}$, $\ps{IX}$ & $\ps{ZI}$, $\ps{ZZ}$ \\
+\bottomrule
+\end{tabular}
+\caption{The tableau of the Bell state circuit, and two measurements.}
+\label{tab:bell-tableau}
+\end{table}
+
+\noindent
+The measurement of qubit~0 is random, because $S_1 = \ps{XX}$ has an $X$ on
+qubit~0. It sits in row 2, so $p = 2$. The steps are:
+\begin{enumerate}
+\item All other rows with an $X$ or $Y$ on qubit~0 get multiplied by row 2.
+  Here there are none: $S_2 = \ps{ZZ}$ has a $Z$ on qubit~0, and both
+  destabilizers, $\ps{ZI}$ and $\ps{IX}$, have a $Z$ or an $I$ there. So
+  nothing is multiplied.
+\item The old row 2, $\ps{XX}$, becomes row $p - n = 0$, the new
+  destabilizer $D_1$. It anticommutes with the new $S_1$, as a destabilizer
+  should.
+\item Row 2 becomes $+\ps{ZI}$ for outcome 0.
+\end{enumerate}
+The measurement of qubit~1 is certain, because neither $\ps{ZI}$ nor
+$\ps{ZZ}$ has an $X$ or $Y$ on qubit~1. Which stabilizers make up $Z_1$? Both
+destabilizers, $\ps{XX}$ and $\ps{IX}$, have an $X$ on qubit~1, so both
+stabilizers are part of the product: $\ps{ZI} \cdot \ps{ZZ} = +\ps{IZ}$. The
+sign is $+$, so the outcome is 0. A certain measurement does not change the
+tableau.
+
+\subsection{A GHZ state on three qubits}
+
+The circuit $H$ on qubit~0, \CNOT\ from qubit~0 to 1, and \CNOT\ from qubit~1
+to 2 makes the GHZ state $\frac{1}{\sqrt{2}}(\ket{000} + \ket{111})$. Its
+tableau is
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}llll@{}}
+\toprule
+& Row 0 & Row 1 & Row 2 \\
+\midrule
+Destabilizers & $\ps{ZII}$ & $\ps{IXX}$ & $\ps{IIX}$ \\
+\midrule
+& Row 3 & Row 4 & Row 5 \\
+\midrule
+Stabilizers & $\ps{XXX}$ & $\ps{ZZI}$ & $\ps{IZZ}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Now we measure the middle qubit, qubit~1:
+\begin{enumerate}
+\item The first stabilizer row with an $X$ or $Y$ on qubit~1 is row 3,
+  $\ps{XXX}$. So the outcome is random, and $p = 3$.
+\item The only other row with an $X$ or $Y$ on qubit~1 is row 1,
+  $\ps{IXX}$. It becomes
+  $\ps{XXX} \cdot \ps{IXX}
+  = (X \cdot I) \otimes (X \cdot X) \otimes (X \cdot X) = \ps{XII}$.
+  (Row $p - n = 0$ would be skipped if it had one, but $\ps{ZII}$ has an
+  $I$ on qubit~1.)
+\item Row 0 becomes the old row 3, $\ps{XXX}$.
+\item Row 3 becomes $+\ps{IZI}$, for outcome 0.
+\end{enumerate}
+The new tableau is
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}llll@{}}
+\toprule
+& Row 0 & Row 1 & Row 2 \\
+\midrule
+Destabilizers & $\ps{XXX}$ & $\ps{XII}$ & $\ps{IIX}$ \\
+\midrule
+& Row 3 & Row 4 & Row 5 \\
+\midrule
+Stabilizers & $\ps{IZI}$ & $\ps{ZZI}$ & $\ps{IZZ}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Measuring qubit~0 is now certain: no stabilizer has an $X$ or $Y$ on
+qubit~0. The destabilizers with an $X$ on qubit~0 are rows 0 and 1, so the
+product is made of the stabilizers in rows 3 and 4:
+$\ps{IZI} \cdot \ps{ZZI} = +\ps{ZII}$, and the outcome is 0. For qubit~2,
+the destabilizers with an $X$ on qubit~2 are rows 0 and 2, and
+$\ps{IZI} \cdot \ps{IZZ} = +\ps{IIZ}$, outcome 0 again. All three qubits
+give the same outcome, as they must for a GHZ state.
+
+%=================================================================
+\section{The Code}
+\label{sec:code}
+
+\findcode{src/clifford.py}
+
+\noindent
+The file \PY{src/clifford.py} implements the tableau in about 370 lines of
+Python, including examples and a test against qcc's state vector. Run it from
+the root of the repository, as all programs in qcc:
+\begin{textcode}
+cd qcc
+export PYTHONPATH=$PWD/src/lib
+python3 -m src.clifford
+\end{textcode}
+Setting \PY{PYTHONPATH} lets Python find the compiled library
+\PY{libxgates}, which qcc uses for the state-vector check; without it the
+check falls back to slower Python code. It starts with these imports:
+\begin{pycode}
+import random
+
+from absl import app
+import numpy as np
+
+from src.lib import circuit
+from src.lib import ops
+\end{pycode}
+As in the chapter on Feynman paths, we go through the file function by
+function and try each function in the Python interpreter. Lines that start
+with \PY{>>>} are our input, the other lines are Python's answers. All
+outputs are real: they were produced by running these lines.
+
+\subsection{Pauli strings as integers}
+
+The code stores a Pauli string as a tuple \PY{(x, z, r)} of three integers.
+\PY{x} and \PY{z} hold the bits of \secref{sec:bits}, one bit per qubit, with
+qubit~0 as the most significant bit, just like the basis states in
+\PY{src/feynman.py}. For two qubits, an $X$ on qubit~0 is the bit
+\PY{0b10 = 2}, and an $X$ on qubit~1 the bit \PY{0b01 = 1}. \PY{r} is 1 for a
+minus sign. Python integers can have any number of bits, so the same code
+works for 2 or 2,000 qubits.
+
+\subsection{Multiplying two Pauli strings: \texttt{multiply}}
+
+\begin{pycode}
+def multiply(p1, p2):
+  """Return the product P1 P2 of two commuting Pauli strings.
+
+  A Pauli string is a tuple (x, z, r). Bit q of x is set if the string has an
+  X or a Y on qubit q, bit q of z is set if it has a Z or a Y on qubit q, and
+  r is 1 for a minus sign and 0 for a plus sign.
+  """
+
+  x1, z1, r1 = p1
+  x2, z2, r2 = p2
+
+  # Qubits where the product of the two letters gets a factor i or -i:
+  #   XY = iZ, YZ = iX, ZX = iY  and  YX = -iZ, ZY = -iX, XZ = -iY.
+  plus = (x1 & ~z1 & x2 & z2) | (x1 & z1 & ~x2 & z2) | (~x1 & z1 & x2 & ~z2)
+  minus = (x1 & ~z1 & ~x2 & z2) | (x1 & z1 & x2 & ~z2) | (~x1 & z1 & x2 & z2)
+
+  # The sign of the product is (-1)^r1 (-1)^r2 i^(#plus - #minus) = i^k.
+  k = 2 * r1 + 2 * r2 + plus.bit_count() - minus.bit_count()
+  assert k % 2 == 0, 'The Pauli strings anticommute.'
+  return x1 ^ x2, z1 ^ z2, (k // 2) % 2
+\end{pycode}
+The letters of the product are the exclusive or of the bits,
+\PY{x1 ^ x2} and \PY{z1 ^ z2}. The sign needs the two masks \PY{plus} and
+\PY{minus}, which have a 1 bit for each qubit where the product of the two
+letters gets a factor $+\iu$ or $-\iu$. Each of the three terms of \PY{plus}
+picks out one case of \tabref{tab:pauli-products}. For example,
+\PY{x1 & ~z1 & x2 & z2} is 1 where the first letter has $x = 1$ and $z = 0$,
+which is $X$, and the second letter has $x = 1$ and $z = 1$, which is $Y$.
+That is the case $XY = \iu Z$. The operator \PY{~} flips all bits of a
+number, so \PY{~z1} is 1 where \PY{z1} is 0.
+
+\PY{bit_count()} counts the 1 bits of a number. So \PY{k} is the exponent in
+$\iu^k$: each minus sign of the two strings is worth $\iu^2 = -1$, and each
+position with $\pm\iu$ is worth $\iu^{\pm 1}$. For commuting strings, \PY{k}
+is even, and $\iu^k = (-1)^{k/2}$, which gives the sign bit
+\texttt{(k // 2) \% 2}. Python's \texttt{\%} always returns 0 or 1 here,
+also for negative \PY{k}.
+
+\subsection{Commuting: \texttt{commute}}
+
+\begin{pycode}
+def commute(p1, p2) -> bool:
+  """True if the two Pauli strings commute."""
+
+  # Two letters anticommute if they are different and neither is I. Two
+  # strings commute if an even number of their letters anticommute.
+  x1, z1, _ = p1
+  x2, z2, _ = p2
+  return ((x1 & z2) ^ (z1 & x2)).bit_count() % 2 == 0
+\end{pycode}
+This is the rule $x_1 z_2 \oplus z_1 x_2$ from \secref{sec:bits}, for all
+qubits at once. The result has a 1 bit for each qubit with anticommuting
+letters, and the strings commute if the number of 1 bits is even.
+
+\subsection{The tableau: \texttt{Tableau}}
+
+\begin{pycode}
+class Tableau:
+  """The stabilizer tableau of nbits qubits, starting in |00...0>.
+
+  rows[0:n] are the destabilizers, rows[n:2n] the stabilizers. Each row is a
+  Pauli string (x, z, r). As everywhere in qcc, qubit 0 is the most
+  significant bit of x and z.
+  """
+
+  def __init__(self, nbits: int):
+    self.nbits = nbits
+    destabilizers = [(self.mask(q), 0, 0) for q in range(nbits)]  # X on q.
+    stabilizers = [(0, self.mask(q), 0) for q in range(nbits)]  # Z on q.
+    self.rows = destabilizers + stabilizers
+
+  def mask(self, qubit: int) -> int:
+    return 1 << (self.nbits - 1 - qubit)
+\end{pycode}
+The tableau is a list of $2n$ rows. A new tableau describes $\ket{00\ldots0}$,
+with the destabilizers $X_q$ and the stabilizers $Z_q$ of
+\secref{sec:destabilizers}. \PY{mask(q)} is the bit of qubit \PY{q}, as in
+\PY{src/feynman.py}. Two more methods print a tableau:
+\begin{pycode}
+  def letters(self, row) -> str:
+    """A Pauli string as text, for example '+XZ' or '-YI'."""
+
+    x, z, r = row
+    text = '-' if r else '+'
+    for q in range(self.nbits):
+      m = self.mask(q)
+      text += 'IXZY'[(1 if x & m else 0) + (2 if z & m else 0)]
+    return text
+
+  def __str__(self):
+    n = self.nbits
+    return ('destabilizers: ' +
+            ' '.join(self.letters(row) for row in self.rows[:n]) +
+            '\nstabilizers:   ' +
+            ' '.join(self.letters(row) for row in self.rows[n:]))
+\end{pycode}
+\PY{letters} turns the two bits of each qubit into a number from 0 to 3, 1 for
+the $x$ bit plus 2 for the $z$ bit, and uses it as an index into the string
+\PY{'IXZY'}. Let us try it:
+\begin{pycode}
+>>> from src.clifford import Tableau, multiply, commute
+>>> tab = Tableau(2)
+>>> tab.rows
+[(2, 0, 0), (1, 0, 0), (0, 2, 0), (0, 1, 0)]
+>>> [tab.letters(row) for row in tab.rows]
+['+XI', '+IX', '+ZI', '+IZ']
+>>> print(tab)
+destabilizers: +XI +IX
+stabilizers:   +ZI +IZ
+\end{pycode}
+The row \PY{(2, 0, 0)} has $x = 10$, an $X$ on qubit~0, and no $Z$ bits: it is
+$\ps{XI}$. The row \PY{(0, 1, 0)} has $z = 01$, a $Z$ on qubit~1: $\ps{IZ}$.
+
+\subsection{The gates}
+
+Each gate goes through all $2n$ rows and applies the bit rules of
+\secref{sec:bits}. This is the Hadamard gate:
+\begin{pycode}
+  def h(self, a: int):
+    """Hadamard gate on qubit a: X -> Z, Z -> X, Y -> -Y."""
+
+    m = self.mask(a)
+    for i, (x, z, r) in enumerate(self.rows):
+      if x & m and z & m:  # Y -> -Y.
+        r ^= 1
+      if (x ^ z) & m:  # X <-> Z: swap the x and z bits of qubit a.
+        x, z = x ^ m, z ^ m
+      self.rows[i] = (x, z, r)
+\end{pycode}
+\PY{x & m} is nonzero if the row has an $x$ bit on qubit \PY{a}. If both bits
+are set, the letter is $Y$, and \PY{r ^= 1} flips the sign. To swap the two
+bits, the code flips both of them if they differ, which \PY{(x ^ z) & m}
+tests. If they are equal, swapping changes nothing. The phase gate and the
+\CNOT\ gate follow their rules in the same way:
+\begin{pycode}
+  def s(self, a: int):
+    """Phase gate S on qubit a: X -> Y, Y -> -X, Z -> Z."""
+
+    m = self.mask(a)
+    for i, (x, z, r) in enumerate(self.rows):
+      if x & m:
+        if z & m:  # Y -> -X.
+          r ^= 1
+        z ^= m  # X -> Y and Y -> X.
+      self.rows[i] = (x, z, r)
+
+  def cx(self, a: int, b: int):
+    """CNOT, control a, target b: XI -> XX, IX -> IX, ZI -> ZI, IZ -> ZZ."""
+
+    ma, mb = self.mask(a), self.mask(b)
+    for i, (x, z, r) in enumerate(self.rows):
+      if x & ma and z & mb and bool(x & mb) == bool(z & ma):
+        r ^= 1  # The two cases XZ -> -YY and YY -> -XZ.
+      if x & ma:
+        x ^= mb  # An X on the control spreads to the target.
+      if z & mb:
+        z ^= ma  # A Z on the target spreads to the control.
+      self.rows[i] = (x, z, r)
+\end{pycode}
+In \PY{cx}, the sign test comes first, because it needs the bits before they
+change. \PY{bool()} turns a masked bit like \PY{0b10} into \PY{True}, so that
+bits of different qubits can be compared. The Pauli gates only flip signs:
+\begin{pycode}
+  def pauli_x(self, a: int):
+    """X gate on qubit a: X -> X, Y -> -Y, Z -> -Z."""
+
+    m = self.mask(a)
+    self.rows = [(x, z, r ^ (1 if z & m else 0)) for x, z, r in self.rows]
+
+  def pauli_y(self, a: int):
+    """Y gate on qubit a: X -> -X, Y -> Y, Z -> -Z."""
+
+    m = self.mask(a)
+    self.rows = [(x, z, r ^ (1 if (x ^ z) & m else 0))
+                 for x, z, r in self.rows]
+
+  def pauli_z(self, a: int):
+    """Z gate on qubit a: X -> -X, Y -> -Y, Z -> Z."""
+
+    m = self.mask(a)
+    self.rows = [(x, z, r ^ (1 if x & m else 0)) for x, z, r in self.rows]
+\end{pycode}
+We apply the Bell circuit to the tableau from above:
+\begin{pycode}
+>>> tab.h(0)
+>>> print(tab)
+destabilizers: +ZI +IX
+stabilizers:   +XI +IZ
+>>> tab.cx(0, 1)
+>>> print(tab)
+destabilizers: +ZI +IX
+stabilizers:   +XX +ZZ
+>>> tab.rows
+[(0, 2, 0), (1, 0, 0), (3, 0, 0), (0, 3, 0)]
+\end{pycode}
+These are the tableaus of \tabref{tab:bell-tableau}. The stabilizer
+$\ps{XX}$ is the row \PY{(3, 0, 0)}, with $x = 11$, and $\ps{ZZ}$ is
+\PY{(0, 3, 0)}. Now we can try \PY{multiply} and \PY{commute}:
+\begin{pycode}
+>>> xx, zz = tab.rows[2], tab.rows[3]
+>>> commute(xx, zz)
+True
+>>> multiply(xx, zz)
+(3, 3, 1)
+>>> tab.letters(multiply(xx, zz))
+'-YY'
+>>> commute(tab.rows[0], xx)
+False
+\end{pycode}
+$\ps{XX} \cdot \ps{ZZ} = -\ps{YY}$, as we computed in \secref{sec:pauli}, and
+the destabilizer $\ps{ZI}$ anticommutes with its stabilizer $\ps{XX}$.
+
+\subsection{Gates by name: \texttt{apply1} and \texttt{applyc}}
+
+qcc's IR records gates by name, like \PY{h} or \PY{cx}. Two methods turn the
+names into the gate methods above:
+\begin{pycode}
+  def apply1(self, name: str, a: int):
+    """Apply the single-qubit gate called name in qcc's IR."""
+
+    if name == 'h':
+      self.h(a)
+    elif name == 's':
+      self.s(a)
+    elif name == 'sdag':  # S^dagger = S^3, because S^4 = I.
+      self.s(a)
+      self.s(a)
+      self.s(a)
+    elif name == 'x':
+      self.pauli_x(a)
+    elif name == 'y':
+      self.pauli_y(a)
+    elif name == 'z':
+      self.pauli_z(a)
+    else:
+      raise ValueError(f'Not a Clifford gate: {name}')
+
+  def applyc(self, name: str, a: int, b: int):
+    """Apply the controlled gate called name, with control a and target b."""
+
+    if name == 'cx':
+      self.cx(a, b)
+    elif name == 'cz':  # CZ = (I x H) CX (I x H).
+      self.h(b)
+      self.cx(a, b)
+      self.h(b)
+    elif name == 'cy':  # CY = (I x S) CX (I x S^dagger).
+      self.apply1('sdag', b)
+      self.cx(a, b)
+      self.s(b)
+    else:
+      raise ValueError(f'Not a Clifford gate: c{name}')
+\end{pycode}
+$S^\dagger$ is three phase gates, because $S^4 = I$ and so $S^3 = S^{-1} =
+S^\dagger$. The controlled $Z$ gate is a \CNOT\ between two Hadamard gates on
+the target, because $HXH = Z$. The controlled $Y$ gate is a \CNOT\ between
+$S^\dagger$ and $S$ on the target, because $S X S^\dagger = Y$. Every other
+gate, for example $T$, raises an error.
+
+\subsection{Measuring: \texttt{anticommuting} and \texttt{measure}}
+
+\begin{pycode}
+  def anticommuting(self, a: int):
+    """The first stabilizer that anticommutes with Z on qubit a, or None.
+
+    A Pauli string anticommutes with Z on qubit a if it has an X or a Y on
+    qubit a. Measuring qubit a has a random outcome if there is such a
+    stabilizer, and a fixed outcome otherwise.
+    """
+
+    m = self.mask(a)
+    return next((i for i in range(self.nbits, 2 * self.nbits)
+                 if self.rows[i][0] & m), None)
+\end{pycode}
+\PY{self.rows[i][0]} is the \PY{x} part of row \PY{i}. The function
+\PY{next()} returns the first index that the generator produces, or \PY{None}
+if there is none. \PY{measure} follows \secref{sec:measure} and
+\secref{sec:destabilizers} step by step:
+\begin{pycode}
+  def measure(self, a: int) -> int:
+    """Measure qubit a, update the tableau, and return 0 or 1."""
+
+    n, m = self.nbits, self.mask(a)
+    p = self.anticommuting(a)
+    if p is None:
+      # Every stabilizer commutes with Z on qubit a, so +Z_a or -Z_a is a
+      # product of stabilizers. Stabilizer i is part of the product if
+      # destabilizer i anticommutes with Z_a. The sign is the outcome.
+      product = (0, 0, 0)
+      for i in range(n):
+        if self.rows[i][0] & m:
+          product = multiply(self.rows[n + i], product)
+      assert product[:2] == (0, m), 'The product is not +Z_a or -Z_a.'
+      return product[2]
+
+    # Stabilizer p anticommutes with Z_a, so the outcome is random. First,
+    # make all other rows commute with Z_a by multiplying them with row p.
+    for i in range(2 * n):
+      if i not in (p, p - n) and self.rows[i][0] & m:
+        self.rows[i] = multiply(self.rows[p], self.rows[i])
+
+    # Row p becomes a destabilizer, and +Z_a or -Z_a a new stabilizer.
+    outcome = random.randint(0, 1)
+    self.rows[p - n] = self.rows[p]
+    self.rows[p] = (0, m, outcome)
+    return outcome
+\end{pycode}
+\begin{itemize}
+\item For a certain outcome, the code starts with the identity
+  \PY{(0, 0, 0)} and multiplies in the stabilizer \PY{n + i} for each
+  destabilizer \PY{i} with an $X$ or $Y$ on qubit \PY{a}. The \PY{assert}
+  checks that the product really is $\pm Z_a$: no $x$ bits, and a single $z$
+  bit on qubit \PY{a}. This never fails, but it catches mistakes.
+\item For a random outcome, the code multiplies every other row with an $X$
+  or $Y$ on qubit \PY{a} by row \PY{p}, including the destabilizers. It skips
+  row \PY{p - n}, the destabilizer of row \PY{p}, because it is replaced right
+  after. This also avoids multiplying two anticommuting strings, which
+  \PY{multiply} does not allow.
+\item \PY{random.randint(0, 1)} picks the outcome. A real quantum computer
+  would pick it for us.
+\end{itemize}
+Here are the two measurements of \tabref{tab:bell-tableau}. We fix Python's
+random numbers with \PY{random.seed(1)}, so that the result can be repeated:
+\begin{pycode}
+>>> import random
+>>> random.seed(1)
+>>> tab.anticommuting(0)
+2
+>>> tab.measure(0)
+0
+>>> print(tab)
+destabilizers: +XX +IX
+stabilizers:   +ZI +ZZ
+>>> tab.anticommuting(1) is None
+True
+>>> tab.measure(1)
+0
+\end{pycode}
+Row 2 is $\ps{XX}$, the first stabilizer, which has an $X$ on qubit~0. After
+the measurement, no stabilizer has an $X$ or $Y$ on qubit~1, and the outcome
+for qubit~1 is certain.
+
+\subsection{Running a qcc circuit: \texttt{tableau\_from\_ir}}
+
+\begin{pycode}
+def tableau_from_ir(qc_ir, nbits: int) -> Tableau:
+  """Run the gates in the IR of a circuit on a tableau for |00...0>."""
+
+  tab = Tableau(nbits)
+  for node in qc_ir.gates:
+    if node.is_single():
+      tab.apply1(node.name, node.idx0)
+    elif node.is_ctl():
+      tab.applyc(node.name, node.ctl, node.idx1)
+  return tab
+\end{pycode}
+This works like \PY{gates_from_ir} in \PY{src/feynman.py}: it walks over the
+IR of a circuit made with \PY{eager=False}, skips the sections, and applies
+each gate by its name.
+
+\subsection{Checking against the state vector}
+
+Two functions compare a tableau with qcc's state vector. They build
+$2^n \times 2^n$ matrices, so they only work for small $n$. A third checks
+the tableau on its own, at any size:
+\begin{pycode}
+def pauli_matrix(tab: Tableau, row) -> np.ndarray:
+  """The 2^n x 2^n matrix of a Pauli string, to check small examples."""
+
+  i, x, y, z = ops.Pauli()
+  matrix = np.array([[1.0]])
+  for letter in tab.letters(row)[1:]:
+    matrix = np.kron(matrix, {'I': i, 'X': x, 'Y': y, 'Z': z}[letter])
+  return -matrix if row[2] else matrix
+
+
+def stabilizer_error(tab: Tableau, psi) -> float:
+  """The largest entry of S psi - psi, over all stabilizers S."""
+
+  return max(np.max(np.abs(pauli_matrix(tab, row) @ psi - psi))
+             for row in tab.rows[tab.nbits:])
+
+
+def invariants_hold(tab: Tableau) -> bool:
+  """True if destabilizer i anticommutes with stabilizer i, and only that."""
+
+  n = tab.nbits
+  for i in range(2 * n):
+    for j in range(i + 1, 2 * n):
+      if commute(tab.rows[i], tab.rows[j]) == (j == i + n):
+        return False
+  return True
+\end{pycode}
+\PY{pauli_matrix} builds the tensor product of the letters with
+\PY{np.kron}, using qcc's Pauli matrices from \PY{ops.Pauli()}, and multiplies
+by $-1$ for a minus sign. \PY{stabilizer_error} checks
+$S\ket{\psi} = \ket{\psi}$ for each stabilizer. Since $n$ independent
+stabilizers determine the state up to a global phase, this is a complete
+check of the state. \PY{invariants_hold} checks the three properties of the
+destabilizers from \secref{sec:destabilizers} for all pairs of rows: two
+rows anticommute exactly if one is destabilizer \PY{i} and the other one
+stabilizer \PY{i + n}. Here is the Bell state, made by qcc both ways:
+\begin{pycode}
+>>> from src.lib import circuit
+>>> from src.clifford import tableau_from_ir, stabilizer_error
+>>> qc = circuit.qc('bell', eager=False)
+>>> qc.reg(2)
+[0, 1]
+>>> qc.h(0)
+>>> qc.cx(0, 1)
+>>> bell = tableau_from_ir(qc.ir, 2)
+>>> print(bell)
+destabilizers: +ZI +IX
+stabilizers:   +XX +ZZ
+>>> qc.run()
+>>> qc.psi
+State([0.70710677+0.j, 0.        +0.j, 0.        +0.j, 0.70710677+0.j],
+      dtype=complex64)
+>>> float(stabilizer_error(bell, qc.psi))
+0.0
+\end{pycode}
+
+\subsection{The examples and the test}
+
+\PY{example_bell} prints the tableau after each gate of the Bell circuit and
+after two measurements, and it checks the stabilizers against qcc's state
+vector:
+\begin{pycode}
+def example_bell():
+  """The Bell state, gate by gate, and two measurements."""
+
+  tab = Tableau(2)
+  print('Start in |00>:')
+  print(tab)
+  tab.h(0)
+  print('After h(0):')
+  print(tab)
+  tab.cx(0, 1)
+  print('After cx(0, 1):')
+  print(tab)
+
+  # The same circuit in qcc, to check the stabilizers.
+  qc = circuit.qc('bell', eager=False)
+  qc.reg(2)
+  qc.h(0)
+  qc.cx(0, 1)
+  qc.run()
+  print('Largest error of S psi = psi for the stabilizers: '
+        f'{stabilizer_error(tab, qc.psi):.1e}')
+
+  print(f'Measure qubit 0: {tab.measure(0)}')
+  print(tab)
+  print(f'Measure qubit 1: {tab.measure(1)}')
+  print(tab)
+\end{pycode}
+The test builds random circuits of Clifford gates with
+\PY{random_circuit}:
+\begin{pycode}
+def random_circuit(nbits: int, ngates: int):
+  """Make a non-eager circuit of random Clifford gates."""
+
+  qc = circuit.qc('random', eager=False)
+  qc.reg(nbits)
+  for _ in range(ngates):
+    if nbits == 1 or random.random() < 0.5:
+      name = random.choice(['h', 's', 'sdag', 'x', 'y', 'z'])
+      getattr(qc, name)(random.randrange(nbits))
+    else:
+      a, b = random.sample(range(nbits), 2)
+      name = random.choice(['cx', 'cy', 'cz', 'swap'])
+      getattr(qc, name)(a, b)
+  return qc
+\end{pycode}
+qcc's \PY{swap} records three \CNOT\ gates in a section, which
+\PY{tableau_from_ir} handles without any special code. \PY{verify} runs each
+circuit with both simulators, then measures all qubits in a random order:
+\begin{pycode}
+def verify(ncircuits: int):
+  """Compare the tableau with the state vector on random circuits."""
+
+  max_err = 0.0
+  for _ in range(ncircuits):
+    nbits = random.randint(1, 5)
+    qc = random_circuit(nbits, random.randint(1, 20))
+    tab = tableau_from_ir(qc.ir, nbits)
+    qc.run()
+    max_err = max(max_err, stabilizer_error(tab, qc.psi))
+
+    # Measure all qubits in a random order. For a stabilizer state, the
+    # probability of each outcome is 1/2 if the outcome is random, else 1.
+    for a in random.sample(range(nbits), nbits):
+      p0, _ = qc.measure_bit(a, 0, collapse=False)
+      expected = 0.5 if tab.anticommuting(a) is not None else 1.0
+      outcome = tab.measure(a)
+      p = p0 if outcome == 0 else 1 - p0
+      if abs(p - expected) > 1e-5:
+        raise AssertionError(f'Outcome {outcome} has probability {p}.')
+
+      # Collapse qcc's state to the same outcome and check again.
+      qc.measure_bit(a, outcome, collapse=True)
+      max_err = max(max_err, stabilizer_error(tab, qc.psi))
+      if not invariants_hold(tab):
+        raise AssertionError('Tableau invariants violated.')
+  if max_err > 1e-5:
+    raise AssertionError(f'Stabilizers do not match the state: {max_err}')
+  print(f'Random circuits: {ncircuits}, all stabilizers and measurements '
+        f'match the state vector, max error {max_err:.1e}')
+\end{pycode}
+For each measurement, the test checks three things. First, the probability
+of the tableau's outcome, which qcc computes from the state vector with
+\PY{measure_bit}, must be $\frac{1}{2}$ if the tableau says the outcome is
+random, and 1 if it says it is certain. Second, after qcc's state collapses
+to the same outcome, the new stabilizers must stabilize it. Third, the
+destabilizers must still fit their stabilizers.
+
+How do we know that this test finds mistakes? We broke copies of the code on
+purpose in ten ways, for example by leaving out the sign of $HYH = -Y$, by
+using the wrong sign rule in \PY{cx}, by implementing $S^\dagger$ as a single
+$S$, by multiplying only the stabilizers in a random measurement, and by
+taking the wrong rows for a certain measurement. The test caught nine of the
+ten. The tenth swapped \PY{plus} and \PY{minus} in \PY{multiply}, which
+computes $P_2 P_1$ instead of $P_1 P_2$. For the commuting strings that the
+algorithm multiplies, $P_1 P_2 = P_2 P_1$, so this change makes no
+difference, and no test can find it.
+
+The last example makes a GHZ state on 1,000 qubits and measures all of them:
+\begin{pycode}
+def example_ghz(nbits: int):
+  """A GHZ state on nbits qubits. Measuring gives all 0 or all 1."""
+
+  qc = circuit.qc('ghz', eager=False)  # No qc.reg(), see feynman.py.
+  qc.h(0)
+  for q in range(nbits - 1):
+    qc.cx(q, q + 1)
+  tab = tableau_from_ir(qc.ir, nbits)
+  outcomes = [tab.measure(q) for q in range(nbits)]
+  print(f'GHZ state on {nbits} qubits, measured {outcomes.count(0)} zeros '
+        f'and {outcomes.count(1)} ones')
+\end{pycode}
+As in \PY{src/feynman.py}, the circuit has no register, because qcc would
+create a state vector of $2^{1000}$ amplitudes for it. \PY{main} runs the
+three parts:
+\begin{pycode}
+def main(argv):
+  if len(argv) > 1:
+    raise app.UsageError('Too many command-line arguments.')
+
+  example_bell()
+  verify(200)
+  example_ghz(1000)
+
+
+if __name__ == '__main__':
+  app.run(main)
+\end{pycode}
+This is the output of one run. The measurement outcomes are random and can
+be different in your run:
+\begin{textcode}
+Start in |00>:
+destabilizers: +XI +IX
+stabilizers:   +ZI +IZ
+After h(0):
+destabilizers: +ZI +IX
+stabilizers:   +XI +IZ
+After cx(0, 1):
+destabilizers: +ZI +IX
+stabilizers:   +XX +ZZ
+Largest error of S psi = psi for the stabilizers: 0.0e+00
+Measure qubit 0: 0
+destabilizers: +XX +IX
+stabilizers:   +ZI +ZZ
+Measure qubit 1: 0
+destabilizers: +XX +IX
+stabilizers:   +ZI +ZZ
+Random circuits: 200, all stabilizers and measurements match the state vector, max error 2.5e-08
+GHZ state on 1000 qubits, measured 1000 zeros and 0 ones
+\end{textcode}
+The whole program takes about one second.
+
+%=================================================================
+\section{How Fast Is It?}
+\label{sec:perf}
+
+Each gate updates the $2n$ rows of the tableau, with a handful of bit
+operations per row: two for the Pauli gates, and up to about half a dozen
+for \PY{h}, \PY{s}, and \PY{cx}. The time per gate therefore grows like $n$,
+while the state vector
+needs $2^n$ updates per gate. A certain measurement multiplies up to $n$
+rows, and a random one up to $2n$. Each multiplication handles all $n$
+qubits at once, with Python's integer operations on $n$-bit numbers.
+
+We measured both simulators with 1,000 random $H$, $S$, and \CNOT\ gates,
+followed by measuring every qubit once. Both ran on an Apple M5 Pro with
+Python 3.14. The state vector used qcc's \PY{libxgates} on one core. The
+results are in \tabref{tab:perf}.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+\multicolumn{5}{c}{Tableau} \\
+\midrule
+Qubits $n$ & 1,000 gates & Per gate & Measure all $n$ & Per measurement \\
+\midrule
+100 & 0.012 s & 12 $\mu$s & 0.005 s & 0.05 ms \\
+200 & 0.026 s & 26 $\mu$s & 0.005 s & 0.03 ms \\
+500 & 0.066 s & 66 $\mu$s & 0.025 s & 0.05 ms \\
+1{,}000 & 0.140 s & 140 $\mu$s & 0.094 s & 0.09 ms \\
+2{,}000 & 0.299 s & 299 $\mu$s & 0.366 s & 0.18 ms \\
+\bottomrule
+\end{tabular}
+
+\vspace{12pt}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+\multicolumn{3}{c}{State vector} \\
+\midrule
+Qubits $n$ & 1,000 gates & Memory \\
+\midrule
+16 & 0.031 s & 0.5 MiB \\
+20 & 0.494 s & 8 MiB \\
+22 & 1.897 s & 32 MiB \\
+24 & 7.603 s & 128 MiB \\
+\bottomrule
+\end{tabular}
+\caption{Run times for 1,000 random Clifford gates. Top: the tableau in
+\texttt{src/clifford.py}, with the time to measure all $n$ qubits. Bottom:
+qcc's state vector with \texttt{libxgates} on one core.}
+\label{tab:perf}
+\end{table}
+
+\noindent
+The tableau's time per gate doubles when $n$ doubles, as expected. The time
+per measurement does not grow as cleanly, because with 1,000 gates fixed, a
+larger $n$ leaves more qubits untouched, and measuring an untouched qubit is
+a certain outcome with a short product. The
+state vector's time quadruples with every two more qubits. At 24 qubits, the
+state vector takes 7.6 seconds for 1,000 gates. The tableau handles 2,000
+qubits in 0.3 seconds, in plain Python, and the state vector for 2,000 qubits
+could not be stored at all.
+
+%=================================================================
+\section{The Connection to Feynman Paths}
+\label{sec:paths}
+
+The stabilizer method and the Feynman path sum look different, but they
+are built on the same idea: follow something through the circuit that a gate
+maps to a single something, and pay only when a gate splits it.
+\begin{itemize}
+\item The Feynman path sum follows \emph{basis states}. Diagonal gates like
+  $T$ and permutation gates like $X$ and \CNOT\ map a basis state to a single
+  basis state, with a weight. The Hadamard gate splits a basis state into
+  two, and each Hadamard gate can double the number of paths.
+\item The stabilizer method follows \emph{Pauli strings}. Clifford gates,
+  including the Hadamard gate, map a Pauli string to a single Pauli string,
+  with a sign. The $T$ gate splits a Pauli string into two:
+  $T X T^\dagger = \frac{1}{\sqrt{2}}(X + Y)$, as we computed in
+  \secref{sec:clifford}.
+\end{itemize}
+The roles of $H$ and $T$ are exactly swapped:
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}lll@{}}
+\toprule
+& Path sum & Stabilizers \\
+\midrule
+Follows & basis states $\ket{z}$ & Pauli strings $P$ \\
+How a gate acts & $\ket{z} \to G\ket{z}$ & $P \to G P G^\dagger$ \\
+$X$, \CNOT, $S$, $Z$ & one successor & one successor \\
+$H$ & splits in two & one successor \\
+$T$ & one successor & splits in two \\
+\bottomrule
+\end{tabular}
+\end{center}
+Following states is called the Schr\"odinger picture, following operators
+the Heisenberg picture. Gottesman's paper on the method is called
+\emph{The Heisenberg representation of quantum computers}
+\citep{gottesman1998}.
+
+There is a second connection. In the symbolic path sum of the chapter on
+Feynman paths, each Hadamard gate introduces a bit variable, and the amplitude
+becomes a sum of phases over all values of these bits. For Clifford
+circuits, the phases have a special form: they are $\iu$ raised to a
+quadratic polynomial in the bits. Such sums can be computed quickly, without
+going through all values of the bits. As a consequence, the amplitudes of a
+stabilizer state are either 0 or all have the same magnitude, and the basis
+states with nonzero amplitude form an affine subspace, the solutions of a
+system of linear equations over bits \citep{dehaene2003}. For the GHZ state,
+the nonzero amplitudes are on $\ket{000}$ and $\ket{111}$, the solutions of
+$x_0 \oplus x_1 = 0$ and $x_1 \oplus x_2 = 0$, and both are
+$\frac{1}{\sqrt{2}}$. The two equations correspond to the stabilizers
+$\ps{ZZI}$ and $\ps{IZZ}$.
+
+%=================================================================
+\section{Beyond the Basic Tableau}
+\label{sec:beyond}
+
+\begin{itemize}
+\item \textbf{Faster tableaus.} Stim \citep{gidney2021} stores the inverse
+  of the tableau, which drops a measurement with a certain outcome from
+  about $n^2$ to about $n$ work, packs the bits
+  into machine words, and uses vector instructions. It simulates circuits
+  for quantum error correction with thousands of qubits and millions of
+  gates in seconds.
+\item \textbf{Graph states.} Every stabilizer state is equivalent, by
+  single-qubit Clifford gates, to a graph state, which can be stored as a
+  graph with one vertex per qubit. \citet{Anders_2006} simulate stabilizer
+  circuits with this representation, which is faster for many circuits.
+\item \textbf{Clifford plus $T$.} Circuits with a few $T$ gates can be
+  simulated by writing the state as a sum of stabilizer states. The number of
+  terms grows exponentially with the number of $T$ gates, but only with
+  those \citep{bravyi2016}. This is the stabilizer version of the path sum.
+\item \textbf{Error correction.} Most quantum error-correcting codes are
+  stabilizer codes, and their circuits are Clifford circuits. This is where
+  stabilizer simulators are used most, and where the stabilizer formalism
+  came from \citep{QCQI}.
+\end{itemize}
+
+%=================================================================
+\section{Summary}
+\label{sec:summary}
+
+\begin{itemize}
+\item A Pauli string stabilizes a state if it leaves the state unchanged.
+  $n$ independent, commuting Pauli strings determine an $n$-qubit state.
+\item A Clifford gate $C$ turns a stabilizer $P$ of $\ket{\psi}$ into the
+  stabilizer $C P C^\dagger$ of $C\ket{\psi}$, which is again a Pauli string.
+  The images of $X$ and $Z$ under $H$, $S$, and \CNOT\ give a few simple bit
+  rules.
+\item With two bits per letter and a sign bit, a gate costs a few bit
+  operations on each of the $2n$ rows, instead of $2^n$ amplitude updates.
+\item Measuring qubit $a$ is random if a stabilizer has an $X$ or $Y$ on
+  qubit $a$, and certain otherwise. The destabilizers show which stabilizers
+  multiply to $\pm Z_a$, so that certain outcomes need no system of
+  equations.
+\item The path sum follows basis states and splits at $H$, the stabilizer
+  method follows Pauli strings and splits at $T$.
+\end{itemize}
+
+%=================================================================
+\begin{thebibliography}{99}
+\providecommand{\natexlab}[1]{#1}
+
+\bibitem[Aaronson and Gottesman(2004)]{Aaronson_2004}
+S.~Aaronson and D.~Gottesman.
+Improved simulation of stabilizer circuits.
+\emph{Physical Review A}, 70(5), 2004.
+\doi{10.1103/physreva.70.052328}. arXiv:quant-ph/0406196.
+
+\bibitem[Anders and Briegel(2006)]{Anders_2006}
+S.~Anders and H.~J. Briegel.
+Fast simulation of stabilizer circuits using a graph-state
+  representation.
+\emph{Physical Review A}, 73(2), 2006.
+\doi{10.1103/physreva.73.022334}.
+
+\bibitem[Bravyi and Gosset(2016)]{bravyi2016}
+S.~Bravyi and D.~Gosset.
+Improved classical simulation of quantum circuits dominated by Clifford
+  gates.
+\emph{Physical Review Letters}, 116:250501, 2016.
+\doi{10.1103/PhysRevLett.116.250501}. arXiv:1601.07601.
+
+\bibitem[Dehaene and De~Moor(2003)]{dehaene2003}
+J.~Dehaene and B.~De~Moor.
+Clifford group, stabilizer states, and linear and quadratic operations over
+  GF(2).
+\emph{Physical Review A}, 68:042318, 2003.
+\doi{10.1103/PhysRevA.68.042318}. arXiv:quant-ph/0304125.
+
+\bibitem[Gidney(2021)]{gidney2021}
+C.~Gidney.
+Stim: a fast stabilizer circuit simulator.
+\emph{Quantum}, 5:497, 2021. arXiv:2103.02202.
+
+\bibitem[Gottesman(1998)]{gottesman1998}
+D.~Gottesman.
+The Heisenberg representation of quantum computers, 1998.
+  arXiv:quant-ph/9807006.
+
+\bibitem[Nielsen and Chuang(2011)]{QCQI}
+M.~A. Nielsen and I.~L. Chuang.
+\emph{Quantum Computation and Quantum Information: 10th Anniversary
+  Edition}.
+Cambridge University Press, 10th edition, 2011.
+
+\end{thebibliography}
+
+\end{document}
