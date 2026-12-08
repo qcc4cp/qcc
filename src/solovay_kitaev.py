@@ -129,7 +129,7 @@ def random_gates(min_length, max_length, num_experiments):
   min_dist = 1000
   min_u = ops.Identity()
   for _ in range(num_experiments):
-    seq_length = min_length + random.randint(0, max_length)
+    seq_length = random.randint(min_length, max_length)
     u_approx = ops.Identity()
 
     for _ in range(seq_length):
@@ -181,12 +181,12 @@ def main(argv):
         format(len(gates), sum_dist / num_experiments))
 
   min_length = 10
-  max_delta = 50
+  max_length = 50
   max_tries = 1000
   print('Random Experiment, seq length: {} - {}, tries: {}'
-        .format(min_length, max_delta, max_tries))
+        .format(min_length, max_length, max_tries))
   for _ in range(num_experiments):
-    random_gates(min_length, max_delta, max_tries)
+    random_gates(min_length, max_length, max_tries)
 
 
 if __name__ == '__main__':
