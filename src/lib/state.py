@@ -253,8 +253,8 @@ class Reg(list):
     super().__init__([global_reg + idx for idx in range(size)])
     self.val = [0] * size
     if init:
-      if isinstance(init, int):
-        init = format(init, '0{}b'.format(size))
+      if isinstance(init, (int, np.integer)):
+        init = format(int(init), '0{}b'.format(size))
       if isinstance(init, (str, tuple, list)):
         for idx, val in enumerate(init):
           if val == '1' or val == 1:
