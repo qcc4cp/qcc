@@ -110,6 +110,7 @@
 \DeclareMathOperator{\re}{Re}
 \DeclareMathOperator{\im}{Im}
 \DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\tr}{tr}
 \allowdisplaybreaks
 % The book's text block is narrow; let TeX stretch spaces a little more
 % before it lets inline code stick out into the margin.
@@ -350,8 +351,38 @@ anticommute.
 
 A Pauli string $P$ \emph{stabilizes} a state $\ket{\psi}$ if
 $P\ket{\psi} = \ket{\psi}$. In other words, $\ket{\psi}$ is an eigenvector of
-$P$ with eigenvalue $+1$. For a single qubit, each of the six Pauli strings
-$\pm X$, $\pm Y$, $\pm Z$ stabilizes exactly one state, up to a global phase:
+$P$ with eigenvalue $+1$.
+
+On a single qubit, the signed Pauli strings are $\pm I$, $\pm X$, $\pm Y$,
+and $\pm Z$. The two with $I$ are special cases: $+I$ stabilizes every
+state, and $-I$ stabilizes none. Each of the other six stabilizes exactly
+one state, and that state is always one of the six single-qubit states that
+already have names, the eigenstates of $X$, $Y$, and $Z$: the two
+computational basis states $\zero$ and $\one$, the two states $\ket{+}$ and
+$\ket{-}$ of the $X$ basis, and the two states $\ket{{+}\iu}$ and
+$\ket{{-}\iu}$ of the $Y$ basis. On the Bloch sphere, these six are the
+poles of the three axes. The pairing is one to one, six signed strings and
+six states, and the table below lists all of it. ``Exactly one state'' means
+one state up to a global phase: each of the six strings has a
+one-dimensional $+1$ eigenspace, so if it stabilizes $\ket{\psi}$ it also
+stabilizes $\mathrm{e}^{\iu\theta}\ket{\psi}$, and nothing else.
+
+The checks in the last column of the table use six facts about what $X$,
+$Y$, and $Z$ do to $\zero$ and $\one$. All six can be read off the columns
+of the matrices, because column~$j$ of a matrix is that matrix applied to
+basis state~$j$: the vector $\zero$ has a 1 in its first slot and a 0 in its
+second, so multiplying a matrix by $\zero$ picks out its first column, and
+multiplying by $\one$ picks out its second. Written out for $Y$:
+\begin{align*}
+Y\zero &= \bmatr 0 & -\iu \\ \iu & 0 \emat \bmat 1 \\ 0 \emat
+  = \bmat 0 \\ \iu \emat = \iu \one, \\[2pt]
+Y\one &= \bmatr 0 & -\iu \\ \iu & 0 \emat \bmat 0 \\ 1 \emat
+  = \bmatr -\iu \\ 0 \emat = -\iu \zero.
+\end{align*}
+Reading $X$ and $Z$ the same way gives $X\zero = \one$, $X\one = \zero$,
+$Z\zero = \zero$, and $Z\one = -\one$. In words: $X$ flips the bit, $Z$
+leaves $\zero$ alone and flips the sign of $\one$, and $Y$ flips the bit and
+multiplies by $\iu$ or $-\iu$.
 \begin{center}
 \renewcommand{\arraystretch}{1.4}
 \begin{tabular}{@{}lll@{}}
@@ -373,14 +404,20 @@ $-Y$ & $\ket{{-}\iu} = \frac{1}{\sqrt{2}}(\zero - \iu\one)$
 \bottomrule
 \end{tabular}
 \end{center}
-For the checks, we used $X\zero = \one$, $X\one = \zero$, $Y\zero = \iu\one$,
-$Y\one = -\iu\zero$, $Z\zero = \zero$, and $Z\one = -\one$, which are the
-columns of the matrices.
 
-\subsection{The Bell state}
+\subsection{An example: the Bell state}
 
-The Bell state $\ket{\Phi^+} = \frac{1}{\sqrt{2}}(\ket{00} + \ket{11})$ is
-stabilized by $\ps{XX}$ and by $\ps{ZZ}$:
+The Bell state
+$\ket{\Phi^+} = \frac{1}{\sqrt{2}}\bigl(\ket{00} + \ket{11}\bigr)$ is the
+example we use here and in the sections that follow. It is small enough to
+write every matrix out in full, and it still has what the method is for: two
+qubits, entanglement, and a measurement whose outcome is random.
+\secref{sec:bell} builds it gate by gate, as a state vector and as
+stabilizers side by side. \secref{sec:measure} measures it.
+\secref{sec:destabilizers} and \secref{sec:code} print its tableau, the data
+structure the program keeps.
+
+The Bell state is stabilized by $\ps{XX}$ and by $\ps{ZZ}$:
 \begin{align*}
 \ps{XX}\,\ket{\Phi^+} &= \bmat 0 & 0 & 0 & 1 \\ 0 & 0 & 1 & 0 \\
                                0 & 1 & 0 & 0 \\ 1 & 0 & 0 & 0 \emat
@@ -403,38 +440,279 @@ $\{\ps{II}, \ps{XX}, -\ps{YY}, \ps{ZZ}\}$ are the \emph{stabilizer group} of
 the Bell state. We only need to keep the two \emph{generators} $\ps{XX}$ and
 $\ps{ZZ}$, because all the others are their products.
 
+\subsection{The projector of one stabilizer}
+\label{sec:projectors}
+
+Two Pauli strings were enough to pin the Bell state down. To see why, we
+turn each condition $P\ket{\psi} = \ket{\psi}$ into a matrix that filters
+states: it keeps the states that satisfy the condition and deletes the rest.
+
+That matrix is $\frac{1}{2}(I + P)$, where $I$ is the $2^n \times 2^n$
+identity, the Pauli string $\ps{II\ldots I}$. It has only two cases to
+handle, because $P^2 = I$ leaves a state that $P$ merely rescales no choice
+but a factor $+1$ or $-1$:
+\begin{align*}
+P\ket{\psi} = \ket{\psi}: \quad
+  \tfrac{1}{2}(I + P)\ket{\psi}
+  &= \tfrac{1}{2}\bigl(\ket{\psi} + \ket{\psi}\bigr) = \ket{\psi}, \\
+P\ket{\psi} = -\ket{\psi}: \quad
+  \tfrac{1}{2}(I + P)\ket{\psi}
+  &= \tfrac{1}{2}\bigl(\ket{\psi} - \ket{\psi}\bigr) = 0.
+\end{align*}
+Every state is a sum of one of each kind. For any $\ket{\psi}$,
+\[
+\ket{\psi} = \tfrac{1}{2}(I + P)\ket{\psi} + \tfrac{1}{2}(I - P)\ket{\psi},
+\]
+which is an identity: the two halves add up to $\ket{\psi}$, since the $P$
+terms cancel. Using $P^2 = I$ again, $P$ leaves the first term alone,
+$P \cdot \frac{1}{2}(I + P)\ket{\psi} = \frac{1}{2}(P + I)\ket{\psi}$, and
+negates the second,
+$P \cdot \frac{1}{2}(I - P)\ket{\psi} = \frac{1}{2}(P - I)\ket{\psi}$. So
+$\frac{1}{2}(I + P)$ keeps the first part of a state and deletes the second.
+Such a matrix is a \emph{projector}: applying it twice is the same as
+applying it once, $\bigl(\frac{1}{2}(I+P)\bigr)^2 =
+\frac{1}{4}(I + 2P + P^2) = \frac{1}{2}(I + P)$.
+
+Here are the two projectors of the Bell state's stabilizers, written out.
+For $\ps{ZZ} = \diag(1,-1,-1,1)$, adding $I$ and halving cancels the two
+negative entries:
+\begin{align*}
+\tfrac{1}{2}\bigl(I + \ps{ZZ}\bigr)
+&= \tfrac{1}{2}\left( \bmat 1&0&0&0 \\ 0&1&0&0 \\ 0&0&1&0 \\ 0&0&0&1 \emat
+ + \bmatr 1&0&0&0 \\ 0&-1&0&0 \\ 0&0&-1&0 \\ 0&0&0&1 \emat \right) \\[2pt]
+&= \tfrac{1}{2} \bmat 2&0&0&0 \\ 0&0&0&0 \\ 0&0&0&0 \\ 0&0&0&2 \emat
+ = \bmat 1&0&0&0 \\ 0&0&0&0 \\ 0&0&0&0 \\ 0&0&0&1 \emat.
+\end{align*}
+What this matrix does is clearest on a general two-qubit state
+$\ket{\psi} = a\ket{00} + b\ket{01} + c\ket{10} + d\ket{11}$, whose
+coordinates are $a$, $b$, $c$, $d$:
+\[
+\bmat 1&0&0&0 \\ 0&0&0&0 \\ 0&0&0&0 \\ 0&0&0&1 \emat
+\bmat a \\ b \\ c \\ d \emat = \bmat a \\ 0 \\ 0 \\ d \emat.
+\]
+It keeps the amplitudes of $\ket{00}$ and $\ket{11}$ and zeros the other
+two. On the four basis states, that reads
+\begin{align*}
+\tfrac{1}{2}(I + \ps{ZZ})\,\ket{00} &= \ket{00}, &
+\tfrac{1}{2}(I + \ps{ZZ})\,\ket{01} &= 0, \\
+\tfrac{1}{2}(I + \ps{ZZ})\,\ket{10} &= 0, &
+\tfrac{1}{2}(I + \ps{ZZ})\,\ket{11} &= \ket{11}.
+\end{align*}
+The states that come out unchanged are the ones with $b = c = 0$, that is,
+all combinations $a\ket{00} + d\ket{11}$. They form a two-dimensional space,
+spanned by $\ket{00}$ and $\ket{11}$.
+
+The second stabilizer, $\ps{XX}$, gives a projector that is not diagonal:
+\begin{align*}
+\tfrac{1}{2}\bigl(I + \ps{XX}\bigr)
+&= \tfrac{1}{2}\left( \bmat 1&0&0&0 \\ 0&1&0&0 \\ 0&0&1&0 \\ 0&0&0&1 \emat
+ + \bmat 0&0&0&1 \\ 0&0&1&0 \\ 0&1&0&0 \\ 1&0&0&0 \emat \right) \\[2pt]
+&= \tfrac{1}{2} \bmat 1&0&0&1 \\ 0&1&1&0 \\ 0&1&1&0 \\ 1&0&0&1 \emat.
+\end{align*}
+On the same general state:
+\[
+\tfrac{1}{2} \bmat 1&0&0&1 \\ 0&1&1&0 \\ 0&1&1&0 \\ 1&0&0&1 \emat
+\bmat a \\ b \\ c \\ d \emat
+= \tfrac{1}{2} \bmat a + d \\ b + c \\ b + c \\ a + d \emat.
+\]
+It averages the pairs of amplitudes that $\ps{XX}$ swaps. The output equals
+the input exactly when $a = d$ and $b = c$, so this projector keeps the
+combinations $a\bigl(\ket{00} + \ket{11}\bigr) +
+b\bigl(\ket{01} + \ket{10}\bigr)$: again a two-dimensional space, spanned by
+$\frac{1}{\sqrt{2}}(\ket{00} + \ket{11})$ and
+$\frac{1}{\sqrt{2}}(\ket{01} + \ket{10})$. One state of each kind, kept and
+deleted:
+\begin{align*}
+\tfrac{1}{2} \bmat 1&0&0&1 \\ 0&1&1&0 \\ 0&1&1&0 \\ 1&0&0&1 \emat
+  \tfrac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 0 \\ 1 \emat
+  &= \tfrac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 0 \\ 1 \emat
+  = \ket{\Phi^+}, \\[2pt]
+\tfrac{1}{2} \bmat 1&0&0&1 \\ 0&1&1&0 \\ 0&1&1&0 \\ 1&0&0&1 \emat
+  \tfrac{1}{\sqrt{2}} \bmatr 1 \\ 0 \\ 0 \\ -1 \emat
+  &= \bmat 0 \\ 0 \\ 0 \\ 0 \emat.
+\end{align*}
+
+Each projector on its own leaves a two-dimensional space. Together they
+leave a single state. Multiplying the two matrices is easy here, because the
+left one is $\diag(1,0,0,1)$: it copies rows~0 and~3 of the right matrix and
+zeros rows~1 and~2.
+\[
+\bmat 1&0&0&0 \\ 0&0&0&0 \\ 0&0&0&0 \\ 0&0&0&1 \emat
+\cdot \tfrac{1}{2} \bmat 1&0&0&1 \\ 0&1&1&0 \\ 0&1&1&0 \\ 1&0&0&1 \emat
+= \tfrac{1}{2} \bmat 1&0&0&1 \\ 0&0&0&0 \\ 0&0&0&0 \\ 1&0&0&1 \emat.
+\]
+The result is the outer product $\kouters{\Phi^+}$, a column vector times a
+row vector:
+\[
+\kouters{\Phi^+} = \tfrac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 0 \\ 1 \emat
+\cdot \tfrac{1}{\sqrt{2}} \bmat 1 & 0 & 0 & 1 \emat
+= \tfrac{1}{2} \bmat 1&0&0&1 \\ 0&0&0&0 \\ 0&0&0&0 \\ 1&0&0&1 \emat.
+\]
+A matrix in this form maps every state to a multiple of $\ket{\Phi^+}$. The
+row vector meets the state first and turns it into a single number, the
+inner product $\langle \Phi^+ | \psi \rangle$, and that number multiplies
+the column vector:
+\[
+\bigl(\kouters{\Phi^+}\bigr)\,\ket{\psi}
+= \langle \Phi^+ | \psi \rangle\,\ket{\Phi^+}.
+\]
+For $\ket{\psi} = \ket{\Phi^+}$ the number is
+$\langle \Phi^+ | \Phi^+ \rangle = 1$, and the state comes out in place,
+unchanged:
+\[
+\tfrac{1}{2} \bmat 1&0&0&1 \\ 0&0&0&0 \\ 0&0&0&0 \\ 1&0&0&1 \emat
+\tfrac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 0 \\ 1 \emat
+= \tfrac{1}{\sqrt{2}} \bmat 1 \\ 0 \\ 0 \\ 1 \emat
+= \ket{\Phi^+}.
+\]
+Every state that survives both projectors is a multiple of $\ket{\Phi^+}$,
+so up to normalization and a global phase, the Bell state is the only
+survivor. The other basis states show the two things a projector does to
+what it does not keep. For $\ket{01}$ and $\ket{10}$ the inner product with
+$\ket{\Phi^+}$ is 0, so they are deleted outright. For $\ket{00}$ it is
+$\langle \Phi^+ | 00 \rangle = \frac{1}{\sqrt{2}}$, so $\ket{00}$ comes back
+as $\frac{1}{\sqrt{2}}\ket{\Phi^+} = \frac{1}{2}(\ket{00} + \ket{11})$,
+pointing along the Bell state but shortened. A projector is not a gate: it
+is allowed to shorten a state, or to delete it entirely.
+
 \subsection{Why \texorpdfstring{$n$}{n} stabilizers determine the state}
 
-The matrix $\frac{1}{2}(I + P)$ keeps the part of a state that $P$ leaves
-alone and removes the rest. It is a \emph{projector}. Here $I$ is the
-$2^n \times 2^n$ identity, which as a Pauli string is $\ps{II\ldots I}$. For
-the two stabilizers of the Bell state:
-\begin{align*}
-\tfrac{1}{2}(I + \ps{ZZ}) &= \bmat 1 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 \\
-                                   0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 1 \emat, &
-\tfrac{1}{2}(I + \ps{XX}) &= \frac{1}{2}
-  \bmat 1 & 0 & 0 & 1 \\ 0 & 1 & 1 & 0 \\ 0 & 1 & 1 & 0 \\ 1 & 0 & 0 & 1 \emat.
-\end{align*}
-The first one keeps the states $\ket{00}$ and $\ket{11}$, a two-dimensional
-space. The second one keeps $\frac{1}{\sqrt{2}}(\ket{00} + \ket{11})$ and
-$\frac{1}{\sqrt{2}}(\ket{01} + \ket{10})$, another two-dimensional space.
-Both together leave only one state:
+Up to a global phase, the Bell state is the only state stabilized by both
+$\ps{XX}$ and $\ps{ZZ}$. Counting dimensions shows that this is no
+coincidence, and what has to be true of the stabilizers for the count to
+work out.
+
+Each new condition $P\ket{\psi} = \ket{\psi}$ halves the dimension of the
+space of states that satisfy all the conditions imposed so far, as long as
+it is a genuinely new condition, which we make precise below. For the Bell
+state, the two conditions of the previous subsection give:
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Conditions & States that satisfy them & Dimension \\
+\midrule
+none & every two-qubit state & 4 \\
+$\ps{ZZ}$ & $a\ket{00} + d\ket{11}$ & 2 \\
+$\ps{ZZ}$ and $\ps{XX}$ & $a\bigl(\ket{00} + \ket{11}\bigr)$ & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The dimension is how many states we have to list to write every survivor as
+a combination of them: four basis states at the start, then $\ket{00}$ and
+$\ket{11}$, then $\ket{\Phi^+}$ alone. One dimension left means one state,
+up to the global phase and the normalization that the coefficient~$a$ still
+carries. That is what it means for the stabilizers to determine the state.
+This halving is about dimensions of the state space, not about how many
+Pauli strings there are; \secref{sec:measure} uses a different halving, of
+the strings themselves.
+
+Why exactly half, every time? The dimension that a projector keeps is its
+\emph{rank}, and for a projector the rank equals the trace, the sum of the
+diagonal entries. (A projector only has eigenvalues 0 and 1, and the trace
+is the sum of the eigenvalues, so the trace counts the 1's, which is the
+dimension of what it keeps.) The trace of $\frac{1}{2}(I + P)$ is easy to
+compute:
 \[
-\tfrac{1}{2}(I + \ps{ZZ}) \cdot \tfrac{1}{2}(I + \ps{XX})
-= \frac{1}{2} \bmat 1 & 0 & 0 & 1 \\ 0 & 0 & 0 & 0 \\
-                    0 & 0 & 0 & 0 \\ 1 & 0 & 0 & 1 \emat
-= \ket{\Phi^+}\bra{\Phi^+}.
+\tr \tfrac{1}{2}(I + P) = \tfrac{1}{2}\bigl(\tr I + \tr P\bigr)
+= \tfrac{1}{2}\bigl(2^n + 0\bigr) = 2^{n-1},
 \]
-Each stabilizer cuts the space of possible states in half: from 4 dimensions
-to 2, and then to 1. In general, $n$ independent, commuting Pauli strings
-cut the $2^n$ dimensions of $n$ qubits down to a single state.
-\emph{Independent} means that no product of some of them equals another one,
-and that no such product equals $-\ps{II\ldots I}$. Without the second
-condition there is no state left: $\ps{ZI}$ and $-\ps{ZI}$ commute, and
-neither is a product of the other, but their projectors multiply to 0. A
-state that can be described like this is a \emph{stabilizer state}. All
-states that a
-Clifford circuit produces from $\ket{00\ldots0}$ are stabilizer states.
+because every Pauli string except $\pm\ps{II\ldots I}$ has trace 0. The
+matrices $X$, $Y$, and $Z$ all have trace 0, and the trace of a tensor
+product is the product of the traces, so a single non-$I$ letter makes the
+whole string traceless. The two matrices above confirm the count:
+$\diag(1,0,0,1)$ has trace~2, and the $\ps{XX}$ projector has four diagonal
+entries $\frac{1}{2}$, so its trace is 2 as well. Each keeps half of the
+four dimensions.
+
+For $k$ stabilizers, multiply the projectors and take the trace of the
+product. The projectors commute, because the strings do, so the order does
+not matter, and the product is again a projector. Expanding it gives one
+term per subset of the $k$ stabilizers:
+\[
+\prod_{i=1}^{k} \tfrac{1}{2}\bigl(I + P_i\bigr)
+= \frac{1}{2^k} \sum_{\text{subsets } T} \ \prod_{i \in T} P_i,
+\]
+where the empty subset contributes $I$. Suppose no nonempty subset
+multiplies to $\ps{II\ldots I}$ or $-\ps{II\ldots I}$. Then every term but
+the first is a Pauli string with at least one non-$I$ letter, all those
+traces are 0, and only the $I$ term survives:
+\[
+\tr \prod_{i=1}^{k} \tfrac{1}{2}\bigl(I + P_i\bigr) = \frac{2^n}{2^k}.
+\]
+With $k = n$ stabilizers on $n$ qubits, that is 1: one dimension, one state.
+For the Bell state, the four subsets of $\{\ps{ZZ}, \ps{XX}\}$ give $\ps{II}$,
+$\ps{ZZ}$, $\ps{XX}$, and $\ps{ZZ} \cdot \ps{XX} = -\ps{YY}$, with traces 4,
+0, 0, and 0, so the trace of the product is $\frac{1}{4} \cdot 4 = 1$. The
+matrix we computed agrees: its diagonal is $\frac{1}{2}, 0, 0, \frac{1}{2}$.
+
+That supposition is exactly what \emph{independent} means for commuting
+Pauli strings: no product of a nonempty subset of them is $\ps{II\ldots I}$
+or $-\ps{II\ldots I}$. Two things can go wrong, and the dimension count
+shows what each one costs.
+
+\emph{A subset product equal to $+\ps{II\ldots I}$ wastes a stabilizer.} On
+two qubits, take the three strings $\ps{ZZ}$, $\ps{XX}$, and $-\ps{YY}$.
+They commute, and all three stabilize the Bell state, as we saw in the
+previous subsection. But $-\ps{YY} = \ps{ZZ} \cdot \ps{XX}$, so all three
+multiplied together give
+$\bigl(\ps{ZZ} \cdot \ps{XX}\bigr) \cdot \bigl(-\ps{YY}\bigr) =
+\bigl(-\ps{YY}\bigr)^2 = \ps{II}$. The third string is not a new condition:
+any state stabilized by the first two is stabilized by their product
+anyway. The dimensions go 4, 2, 1, and then 1 again, and the third projector
+leaves the result of the first two untouched:
+\[
+\tfrac{1}{2}\bigl(I - \ps{YY}\bigr) \cdot \kouters{\Phi^+}
+= \kouters{\Phi^+}.
+\]
+The trace formula no longer applies, and its answer would be wrong:
+$2^2 / 2^3 = \frac{1}{2}$ is not even a whole number. The term it leaves
+out, $\tr \ps{II} = 4$ from the full subset, brings the count back to
+$\frac{1}{8}(4 + 4) = 1$.
+
+\emph{A subset product equal to $-\ps{II\ldots I}$ leaves no state at all.}
+The strings $\ps{ZI}$ and $-\ps{ZI}$ commute, and neither is a product of
+the other, but $\ps{ZI} \cdot \bigl(-\ps{ZI}\bigr) = -\bigl(\ps{ZI}\bigr)^2
+= -\ps{II}$. The first demands that qubit~0 be $\zero$, the second that it
+be $\one$. Their projectors keep spaces with nothing in common, and multiply
+to the zero matrix:
+\[
+\tfrac{1}{2}\bigl(I + \ps{ZI}\bigr) \cdot
+\tfrac{1}{2}\bigl(I - \ps{ZI}\bigr)
+= \diag(1,1,0,0) \cdot \diag(0,0,1,1) = 0.
+\]
+Here the trace formula would say $\frac{1}{2}$ again, and the term it leaves
+out is $\tr\bigl(-\ps{II}\bigr) = -4$, which cancels the $+4$ of the empty
+subset: $\frac{1}{4}(4 - 4) = 0$. Rank 0, no state.
+
+A set that avoids both failures really does cost one dimension per string.
+On two qubits, $\ps{ZI}$ and $\ps{IZ}$ are such a pair: their product is
+$\ps{ZZ}$, which is neither $\ps{II}$ nor $-\ps{II}$, and their projectors
+multiply to
+\[
+\tfrac{1}{2}\bigl(I + \ps{ZI}\bigr) \cdot
+\tfrac{1}{2}\bigl(I + \ps{IZ}\bigr)
+= \diag(1,1,0,0) \cdot \diag(1,0,1,0) = \diag(1,0,0,0) = \kouters{00},
+\]
+the state $\ket{00}$. On $n$ qubits the same pattern, one $Z$ per qubit,
+gives the $n$ generators $\ps{ZI\ldots I}$, $\ps{IZ\ldots I}$, \ldots,
+$\ps{I\ldots IZ}$ of the starting state $\ket{00\ldots0}$. This is the
+tableau the program starts from in \secref{sec:code}.
+
+The third requirement, that the strings \emph{commute}, is just as
+necessary, and it is cheap to see why. If $P$ and $Q$ anticommute and both
+stabilize $\ket{\psi}$, then $PQ\ket{\psi} = P\ket{\psi} = \ket{\psi}$,
+while $PQ = -QP$ gives $PQ\ket{\psi} = -QP\ket{\psi} = -\ket{\psi}$. So
+$\ket{\psi} = -\ket{\psi}$, and the only state left is 0, which is no state.
+
+In general, then: $n$ independent, commuting Pauli strings on $n$ qubits cut
+the $2^n$ dimensions down to one, a single state. A state that can be
+described this way is a \emph{stabilizer state}, and the $n$ strings are its
+generators. Every state that a Clifford circuit produces from
+$\ket{00\ldots0}$ is a stabilizer state. The next section shows why: a
+Clifford gate turns each generator into another Pauli string, and because
+conjugation preserves products, the new strings again commute and are again
+independent.
 
 %=================================================================
 \section{Clifford Gates}
